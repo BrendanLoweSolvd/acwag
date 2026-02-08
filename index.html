@@ -1,0 +1,1865 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+  <title>ACWAG Quote Tool</title>
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ACWAG Quotes">
+  <meta name="theme-color" content="#1B6B93">
+  <link rel="manifest" href="data:application/json;base64,eyJuYW1lIjoiQUNXQUcgUXVvdGUgVG9vbCIsInNob3J0X25hbWUiOiJBQ1dBRyIsInN0YXJ0X3VybCI6Ii4iLCJkaXNwbGF5Ijoic3RhbmRhbG9uZSIsImJhY2tncm91bmRfY29sb3IiOiIjZjhmYWZjIiwidGhlbWVfY29sb3IiOiIjMUI2QjkzIn0=">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    html, body, #root { height: 100%; margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #f8fafc; -webkit-tap-highlight-color: transparent; }
+    body { overscroll-behavior: none; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="text/babel">
+const { useState, useEffect, useMemo } = React;
+
+// ============================================================
+// BRAND & CONSTANTS
+// ============================================================
+const BRAND = { light: "#89CFF0", mid: "#4EAED8", dark: "#1B6B93", darker: "#0F4C6D" };
+
+const DEFAULT_COMPANY = { name: "All Clear Windows & Gutters", email: "info@acwag.net", phone: "(916) 555-0123", website: "www.acwag.net", address: "" };
+
+const SERVICE_META = {
+  windows: { id: "windows", name: "Window Cleaning", icon: "🪟", description: "Professional interior & exterior window cleaning with screens and tracks", active: true },
+  gutters: { id: "gutters", name: "Gutter Cleaning", icon: "🏠", description: "Complete gutter & downspout cleaning with before/after photos", active: true },
+  solar: { id: "solar", name: "Solar Panel Cleaning", icon: "☀️", description: "Professional solar panel cleaning to maximize energy efficiency", active: true },
+  dryer: { id: "dryer", name: "Dryer Vent Cleaning", icon: "🔥", description: "Thorough dryer vent cleaning with camera inspection for fire safety", active: true },
+};
+
+const DEFAULT_PRICING = {
+  residential: {
+    windows: { basePrice: 50, perWindowExterior: 4, perWindowInterior: 4, perWindowBoth: 7, screenAddon: 2, trackAddon: 3, twoStoryMult: 1.15, threePlusMult: 1.3 },
+    gutters: { basePrice: 75, perLinearFoot: 1.0, moderateAddon: 0.25, heavyAddon: 0.5, twoStoryMult: 1.2, threePlusMult: 1.4 },
+    solar: { basePrice: 85, perPanel: 5, easyMult: 1.0, standardMult: 1.15, difficultMult: 1.3 },
+    dryer: { basePrice: 0, standardPrice: 129, complexPrice: 179, lintTrapAddon: 25 },
+  },
+  commercial: {
+    windows: { basePrice: 75, perWindowExterior: 5, perWindowInterior: 5, perWindowBoth: 9, screenAddon: 2.5, trackAddon: 3.5, twoStoryMult: 1.2, threePlusMult: 1.4 },
+    gutters: { basePrice: 100, perLinearFoot: 1.25, moderateAddon: 0.35, heavyAddon: 0.65, twoStoryMult: 1.25, threePlusMult: 1.5 },
+    solar: { basePrice: 100, perPanel: 6, easyMult: 1.0, standardMult: 1.15, difficultMult: 1.35 },
+    dryer: { basePrice: 0, standardPrice: 149, complexPrice: 209, lintTrapAddon: 30 },
+  },
+};
+
+const DEFAULT_DISCOUNTS = {
+  residential: {
+    bundle3: { id: "bundle3", name: "3-Service Bundle", type: "bundle", requiredCount: 3, percentage: 10, active: true },
+    bundle4: { id: "bundle4", name: "4-Service Bundle", type: "bundle", requiredCount: 4, percentage: 15, active: true },
+    recurring: { id: "recurring", name: "Recurring Service", type: "promotional", percentage: 10, active: true },
+    firstTime: { id: "firstTime", name: "First-Time Customer", type: "promotional", percentage: 5, active: false },
+  },
+  commercial: {
+    bundle3: { id: "bundle3", name: "3-Service Bundle", type: "bundle", requiredCount: 3, percentage: 12, active: true },
+    bundle4: { id: "bundle4", name: "4-Service Bundle", type: "bundle", requiredCount: 4, percentage: 18, active: true },
+    volume: { id: "volume", name: "Volume Discount", type: "promotional", percentage: 8, active: true },
+    contract: { id: "contract", name: "Annual Contract", type: "promotional", percentage: 15, active: true },
+  },
+};
+
+const STEPS = [
+  { key: "customer", label: "Customer" },
+  { key: "services", label: "Services" },
+  { key: "configure", label: "Details" },
+  { key: "summary", label: "Summary" },
+  { key: "review", label: "Review" },
+  { key: "send", label: "Send" },
+];
+
+const PRICING_LABELS = {
+  windows: { perWindowExterior: "Per Window (Ext)", perWindowInterior: "Per Window (Int)", perWindowBoth: "Per Window (Both)", screenAddon: "Screen Add-on", trackAddon: "Track Add-on", twoStoryMult: "2-Story Mult", threePlusMult: "3+ Story Mult" },
+  gutters: { perLinearFoot: "Per Linear Foot", moderateAddon: "Moderate +/ft", heavyAddon: "Heavy +/ft", twoStoryMult: "2-Story Mult", threePlusMult: "3+ Story Mult" },
+  solar: { perPanel: "Per Panel", easyMult: "Easy Mult", standardMult: "Standard Mult", difficultMult: "Difficult Mult" },
+  dryer: { standardPrice: "Standard Price", complexPrice: "Complex Price", lintTrapAddon: "Lint Trap Add-on" },
+};
+
+const DEFAULT_PIN = "1234";
+const DEFAULT_APP_PASSWORD = "allclear";
+const fmt = (n) => "$" + Number(n).toFixed(2);
+const formatPhone = (v) => { const d = v.replace(/\D/g, "").slice(0, 10); return d.length <= 3 ? d : d.length <= 6 ? `(${d.slice(0,3)}) ${d.slice(3)}` : `(${d.slice(0,3)}) ${d.slice(3,6)}-${d.slice(6)}`; };
+
+// Mock address suggestions for prototype — replaced by Google Places API in production
+const MOCK_ADDRESSES = [
+  { main: "123 Main St", secondary: "Sacramento, CA 95814" },
+  { main: "456 Oak Ave", secondary: "Sacramento, CA 95816" },
+  { main: "789 Elm Blvd", secondary: "Roseville, CA 95678" },
+  { main: "321 Pine Dr", secondary: "Folsom, CA 95630" },
+  { main: "555 Sunrise Blvd", secondary: "Citrus Heights, CA 95610" },
+  { main: "900 Fair Oaks Blvd", secondary: "Fair Oaks, CA 95628" },
+  { main: "1200 Iron Point Rd", secondary: "Folsom, CA 95630" },
+  { main: "2500 Watt Ave", secondary: "Sacramento, CA 95821" },
+  { main: "8100 Greenback Ln", secondary: "Fair Oaks, CA 95628" },
+  { main: "3600 J St", secondary: "Sacramento, CA 95816" },
+  { main: "1010 Howe Ave", secondary: "Sacramento, CA 95825" },
+  { main: "4700 Freeport Blvd", secondary: "Sacramento, CA 95822" },
+];
+const genQuoteNum = () => { const d = new Date(); const p = (n) => String(n).padStart(2,"0"); return `ACW-${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${String(Math.floor(Math.random()*999)+1).padStart(3,"0")}`; };
+
+// ============================================================
+// PRICING CALCULATORS
+// ============================================================
+const calcWindow = (cfg, pr) => {
+  if (!cfg.windowCount || cfg.windowCount < 1) return 0;
+  const rate = cfg.cleaningType === "both" ? pr.perWindowBoth : cfg.cleaningType === "interior" ? pr.perWindowInterior : pr.perWindowExterior;
+  let t = pr.basePrice + cfg.windowCount * rate;
+  if (cfg.screens) t += cfg.windowCount * pr.screenAddon;
+  if (cfg.tracks) t += cfg.windowCount * pr.trackAddon;
+  return t * (cfg.stories === 3 ? pr.threePlusMult : cfg.stories === 2 ? pr.twoStoryMult : 1);
+};
+const calcGutter = (cfg, pr) => {
+  if (!cfg.linearFeet || cfg.linearFeet < 1) return 0;
+  const ca = cfg.condition === "heavy" ? pr.heavyAddon : cfg.condition === "moderate" ? pr.moderateAddon : 0;
+  return (pr.basePrice + cfg.linearFeet * (pr.perLinearFoot + ca)) * (cfg.stories === 3 ? pr.threePlusMult : cfg.stories === 2 ? pr.twoStoryMult : 1);
+};
+const calcSolar = (cfg, pr) => {
+  if (!cfg.panelCount || cfg.panelCount < 1) return 0;
+  return (pr.basePrice + cfg.panelCount * pr.perPanel) * (cfg.accessibility === "difficult" ? pr.difficultMult : cfg.accessibility === "standard" ? pr.standardMult : pr.easyMult);
+};
+const calcDryer = (cfg, pr) => {
+  if (!cfg.ventCount || cfg.ventCount < 1) return 0;
+  let t = cfg.ventCount * (cfg.ventType === "complex" ? pr.complexPrice : pr.standardPrice);
+  if (cfg.lintTrap) t += cfg.ventCount * pr.lintTrapAddon;
+  return t;
+};
+const calcPrice = (svcId, cfg, pr) => {
+  if (svcId === "windows") return calcWindow(cfg, pr);
+  if (svcId === "gutters") return calcGutter(cfg, pr);
+  if (svcId === "solar") return calcSolar(cfg, pr);
+  if (svcId === "dryer") return calcDryer(cfg, pr);
+  return 0;
+};
+
+// ============================================================
+// SHARED UI
+// ============================================================
+const cn = (...args) => args.filter(Boolean).join(" ");
+
+const Btn = ({ children, onClick, v = "primary", disabled, size = "md", className = "" }) => {
+  const base = "font-semibold rounded-xl transition-all duration-150 flex items-center justify-center gap-2 select-none active:scale-[0.98]";
+  const sz = { sm: "px-4 py-2 text-sm", md: "px-6 py-3.5 text-base", lg: "px-8 py-4 text-lg" };
+  const vr = {
+    primary: "text-white shadow-md disabled:bg-gray-300 disabled:text-gray-500", secondary: "border-2 hover:bg-sky-50 disabled:border-gray-300 disabled:text-gray-400",
+    ghost: "bg-transparent hover:bg-sky-50", danger: "bg-red-500 text-white hover:bg-red-600", success: "bg-emerald-600 text-white hover:bg-emerald-700 shadow-md",
+  };
+  const brandBg = v === "primary" ? { backgroundColor: BRAND.dark } : v === "secondary" ? { borderColor: BRAND.dark, color: BRAND.dark } : v === "ghost" ? { color: BRAND.dark } : {};
+  return <button onClick={onClick} disabled={disabled} className={cn(base, sz[size], vr[v], className)} style={brandBg}>{children}</button>;
+};
+
+const Input = ({ label, value, onChange, type = "text", placeholder = "", required, error, rows, ...rest }) => (
+  <div className="mb-4">
+    {label && <label className="block text-sm font-medium text-slate-600 mb-1.5">{label} {required && <span className="text-red-400">*</span>}</label>}
+    {rows ? (
+      <textarea value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} rows={rows} className={cn("w-full px-4 py-3 rounded-xl border-2 text-base outline-none resize-none", error ? "border-red-300 focus:border-red-500" : "border-slate-200 focus:border-sky-500")} />
+    ) : (
+      <input type={type} value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} {...rest} className={cn("w-full px-4 py-3.5 rounded-xl border-2 text-base outline-none", error ? "border-red-300 focus:border-red-500" : "border-slate-200 focus:border-sky-500")} />
+    )}
+    {error && <p className="text-red-500 text-sm mt-1">{error}</p>}
+  </div>
+);
+
+const AddressInput = ({ label, value, onChange, placeholder, required, error }) => {
+  const [focused, setFocused] = useState(false);
+  const [suggestions, setSuggestions] = useState([]);
+  const query = (value || "").trim().toLowerCase();
+
+  useEffect(() => {
+    if (query.length < 2) { setSuggestions([]); return; }
+    // Prototype: filter mock addresses. Production: call Google Places Autocomplete API
+    const timer = setTimeout(() => {
+      const matches = MOCK_ADDRESSES.filter(a =>
+        a.main.toLowerCase().includes(query) || a.secondary.toLowerCase().includes(query)
+      ).slice(0, 5);
+      // If nothing matches the mock data, show first 4 as generic suggestions
+      setSuggestions(matches.length ? matches : MOCK_ADDRESSES.slice(0, 4));
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  const showDropdown = focused && query.length >= 2 && suggestions.length > 0;
+
+  return (
+    <div className="mb-4 relative">
+      {label && <label className="block text-sm font-medium text-slate-600 mb-1.5">{label} {required && <span className="text-red-400">*</span>}</label>}
+      <div className="relative">
+        <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>
+        </div>
+        <input
+          type="text" value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder}
+          onFocus={() => setFocused(true)} onBlur={() => setTimeout(() => setFocused(false), 200)}
+          className={cn("w-full pl-10 pr-4 py-3.5 rounded-xl border-2 text-base outline-none", error ? "border-red-300 focus:border-red-500" : "border-slate-200 focus:border-sky-500")}
+        />
+      </div>
+      {showDropdown && (
+        <div className="absolute z-20 left-0 right-0 mt-1 bg-white rounded-xl border border-slate-200 shadow-lg overflow-hidden">
+          {suggestions.map((s, i) => (
+            <button key={i} className="w-full px-4 py-3 flex items-start gap-3 text-left hover:bg-sky-50 transition-colors border-b border-slate-50 last:border-0"
+              onMouseDown={e => { e.preventDefault(); onChange(`${s.main}, ${s.secondary}`); setFocused(false); }}>
+              <div className="text-slate-400 mt-0.5 flex-shrink-0">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>
+              </div>
+              <div><p className="font-medium text-slate-800 text-sm">{s.main}</p><p className="text-xs text-slate-500">{s.secondary}</p></div>
+            </button>
+          ))}
+          <div className="px-4 py-2 bg-slate-50 text-xs text-slate-400 text-center">🔍 Powered by Google Places in production</div>
+        </div>
+      )}
+      {error && <p className="text-red-500 text-sm mt-1">{error}</p>}
+    </div>
+  );
+};
+
+const Stepper = ({ label, value, onChange, min = 0, max = 999, step = 1, suffix }) => (
+  <div className="mb-5">
+    <label className="block text-sm font-medium text-slate-600 mb-2">{label}</label>
+    <div className="flex items-center gap-3">
+      <button onClick={() => onChange(Math.max(min, (value||0)-step))} className="w-14 h-14 rounded-xl bg-slate-100 text-slate-700 text-2xl font-bold hover:bg-slate-200 flex items-center justify-center select-none">−</button>
+      <div className="flex-1 text-center"><span className="text-3xl font-bold text-slate-800">{value||0}</span>{suffix && <span className="text-lg text-slate-500 ml-1">{suffix}</span>}</div>
+      <button onClick={() => onChange(Math.min(max, (value||0)+step))} className="w-14 h-14 rounded-xl text-white text-2xl font-bold flex items-center justify-center select-none" style={{backgroundColor:BRAND.dark}}>+</button>
+    </div>
+  </div>
+);
+
+const Opts = ({ label, options, value, onChange }) => (
+  <div className="mb-5">
+    <label className="block text-sm font-medium text-slate-600 mb-2">{label}</label>
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      {options.map(o => <button key={o.value} onClick={() => onChange(o.value)} className={cn("px-4 py-3 rounded-xl text-sm font-medium border-2 transition-all select-none", value===o.value ? "text-white border-transparent" : "border-slate-200 bg-white text-slate-700 hover:border-sky-300")} style={value===o.value ? {backgroundColor:BRAND.dark,borderColor:BRAND.dark} : {}}>{o.label}</button>)}
+    </div>
+  </div>
+);
+
+const Toggle = ({ label, checked, onChange }) => (
+  <div className="flex items-center justify-between py-3 px-1">
+    <span className="text-base text-slate-700">{label}</span>
+    <button onClick={() => onChange(!checked)} className="relative w-14 h-8 rounded-full transition-colors duration-200" style={{backgroundColor: checked ? BRAND.dark : "#cbd5e1"}}>
+      <div className={cn("absolute top-1 w-6 h-6 bg-white rounded-full shadow transition-transform duration-200", checked ? "translate-x-7" : "translate-x-1")} />
+    </button>
+  </div>
+);
+
+const Progress = ({ current, steps }) => {
+  const idx = steps.findIndex(s => s.key === current);
+  return (
+    <div className="px-4 py-3 bg-white border-b border-slate-100">
+      <div className="flex items-center justify-between max-w-2xl mx-auto">
+        {steps.map((s, i) => (
+          <div key={s.key} className="flex items-center flex-1 last:flex-initial">
+            <div className="flex flex-col items-center">
+              <div className={cn("w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold", i < idx ? "bg-emerald-500 text-white" : i === idx ? "text-white" : "bg-slate-200 text-slate-500")} style={i===idx?{backgroundColor:BRAND.dark}:{}}>{i < idx ? "✓" : i+1}</div>
+              <span className={cn("text-xs mt-1", i <= idx ? "font-medium" : "text-slate-400")} style={i<=idx?{color:BRAND.dark}:{}}>{s.label}</span>
+            </div>
+            {i < steps.length-1 && <div className={cn("flex-1 h-0.5 mx-2 mt-[-12px]", i < idx ? "bg-emerald-500" : "bg-slate-200")} />}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+const Header = ({ title, onBack, right }) => (
+  <div className="bg-white border-b border-slate-100 px-4 py-3 flex items-center justify-between sticky top-0 z-10">
+    <div className="flex items-center gap-3">
+      {onBack && <button onClick={onBack} className="w-10 h-10 rounded-xl flex items-center justify-center hover:bg-slate-100 text-slate-600"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>}
+      <h1 className="text-lg font-bold text-slate-800">{title}</h1>
+    </div>
+    {right}
+  </div>
+);
+
+const PriceRow = ({ label, amount, large, discount, bold }) => (
+  <div className={cn("flex justify-between items-center", large ? "py-2" : "py-1")}>
+    <span className={cn(large ? "text-lg font-bold" : bold ? "font-semibold" : "", discount ? "text-emerald-600" : "text-slate-700")}>{label}</span>
+    <span className={cn(large ? "text-2xl font-bold" : bold ? "text-lg font-semibold" : "", discount ? "text-emerald-600" : "text-slate-800", "tabular-nums")}>{discount && "−"}{fmt(Math.abs(amount))}</span>
+  </div>
+);
+
+// Tab bar icons
+const IconHome = () => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-4 0a1 1 0 01-1-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 01-1 1"/></svg>;
+const IconList = () => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>;
+const IconPeople = () => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>;
+const IconContract = () => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M12 18v-6"/><path d="M9 15l3 3 3-3"/></svg>;
+const IconGear = () => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12.22 2h-.44a2 2 0 00-2 2v.18a2 2 0 01-1 1.73l-.43.25a2 2 0 01-2 0l-.15-.08a2 2 0 00-2.73.73l-.22.38a2 2 0 00.73 2.73l.15.1a2 2 0 011 1.72v.51a2 2 0 01-1 1.74l-.15.09a2 2 0 00-.73 2.73l.22.38a2 2 0 002.73.73l.15-.08a2 2 0 012 0l.43.25a2 2 0 011 1.73V20a2 2 0 002 2h.44a2 2 0 002-2v-.18a2 2 0 011-1.73l.43-.25a2 2 0 012 0l.15.08a2 2 0 002.73-.73l.22-.39a2 2 0 00-.73-2.73l-.15-.08a2 2 0 01-1-1.74v-.5a2 2 0 011-1.74l.15-.09a2 2 0 00.73-2.73l-.22-.38a2 2 0 00-2.73-.73l-.15.08a2 2 0 01-2 0l-.43-.25a2 2 0 01-1-1.73V4a2 2 0 00-2-2z"/><circle cx="12" cy="12" r="3"/></svg>;
+
+const TabBar = ({ tab, setTab }) => (
+  <div className="bg-white border-t border-slate-200 flex">
+    {[{key:"home",label:"Home",Icon:IconHome},{key:"customers",label:"Customers",Icon:IconPeople},{key:"quotes",label:"Quotes",Icon:IconList},{key:"contracts",label:"Contracts",Icon:IconContract},{key:"admin",label:"Settings",Icon:IconGear}].map(({key,label,Icon}) => (
+      <button key={key} onClick={() => setTab(key)} className={cn("flex-1 py-2.5 flex flex-col items-center gap-0.5 transition-colors", tab===key ? "font-semibold" : "text-slate-400")}>
+        <div style={tab===key?{color:BRAND.dark}:{}}><Icon/></div>
+        <span className="text-xs" style={tab===key?{color:BRAND.dark}:{}}>{label}</span>
+      </button>
+    ))}
+  </div>
+);
+
+// Logo SVG (simplified allclear wordmark)
+const Logo = ({size=120}) => (
+  <div className="flex flex-col items-center">
+    <svg width={size} height={size*0.35} viewBox="0 0 200 70"><text x="100" y="52" textAnchor="middle" fontFamily="system-ui,-apple-system,sans-serif" fontWeight="700" fontSize="42" fill={BRAND.light} letterSpacing="-1">allclear</text><path d="M168 12l3-6M174 8l1.5-5M172 14l5-2" stroke={BRAND.light} strokeWidth="2" strokeLinecap="round"/></svg>
+    <p className="text-sm font-medium mt-1" style={{color:BRAND.light}}>Windows & Gutters</p>
+  </div>
+);
+
+// ============================================================
+// CONFIRM DIALOG
+// ============================================================
+const ConfirmDialog = ({ title, message, confirmLabel = "Delete", confirmColor = "bg-red-600", onConfirm, onCancel }) => (
+  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
+    <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm p-6">
+      <h3 className="text-lg font-bold text-slate-800 mb-2">{title}</h3>
+      <p className="text-sm text-slate-500 mb-6">{message}</p>
+      <div className="flex gap-3">
+        <button onClick={onCancel} className="flex-1 px-4 py-3 rounded-xl border border-slate-200 text-slate-700 font-medium hover:bg-slate-50">Cancel</button>
+        <button onClick={onConfirm} className={cn("flex-1 px-4 py-3 rounded-xl text-white font-medium", confirmColor)}>{confirmLabel}</button>
+      </div>
+    </div>
+  </div>
+);
+
+// ============================================================
+// QUOTE DETAIL VIEW
+// ============================================================
+const QuoteDetail = ({ quote, company, onBack, onDelete, onDuplicate }) => {
+  const [showDelete, setShowDelete] = useState(false);
+  if (!quote) return null;
+  const q = quote;
+  return (
+    <div className="flex flex-col h-full bg-slate-50">
+      <Header title="Quote Details" onBack={onBack} right={
+        <div className="flex gap-2">
+          <button onClick={onDuplicate} className="px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 text-slate-600 hover:bg-slate-50">Duplicate</button>
+          <button onClick={() => setShowDelete(true)} className="px-3 py-1.5 rounded-lg text-xs font-medium border border-red-200 text-red-600 hover:bg-red-50">Delete</button>
+        </div>
+      }/>
+      <div className="flex-1 px-4 py-4 overflow-y-auto"><div className="max-w-lg mx-auto">
+        {/* Quote Header Card */}
+        <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm mb-4">
+          <div className="text-white px-6 py-5 text-center" style={{background:`linear-gradient(135deg, ${BRAND.darker}, ${BRAND.dark})`}}>
+            <p className="text-sky-200 text-sm">{q.quoteType==="commercial"?"Commercial":"Residential"} Quote</p>
+            <p className="text-3xl font-bold mt-1">{fmt(q.total)}</p>
+            <p className="text-sky-200 text-sm mt-1">{q.quoteNumber}</p>
+          </div>
+          <div className="px-5 py-4 flex items-center justify-between">
+            <span className={cn("text-xs px-2.5 py-1 rounded-full font-medium", q.status==="sent"?"bg-emerald-100 text-emerald-700":q.status==="scheduled"?"bg-sky-100 text-sky-700":"bg-amber-100 text-amber-700")}>{q.status==="sent"?"Sent":q.status==="scheduled"?"Scheduled":"Draft"}</span>
+            <span className="text-sm text-slate-500">{new Date(q.createdAt).toLocaleDateString("en-US",{month:"long",day:"numeric",year:"numeric"})}</span>
+          </div>
+        </div>
+        {/* Customer Info */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 mb-4">
+          <h3 className="text-xs text-slate-400 uppercase tracking-wider font-semibold mb-3">Customer</h3>
+          <p className="font-semibold text-slate-800">{q.customer.name}</p>
+          {q.customer.address && <p className="text-sm text-slate-500 mt-1">📍 {q.customer.address}</p>}
+          <p className="text-sm text-slate-500 mt-1">{q.customer.email}</p>
+          <p className="text-sm text-slate-500">{q.customer.phone}</p>
+        </div>
+        {/* Line Items */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 mb-4">
+          <h3 className="text-xs text-slate-400 uppercase tracking-wider font-semibold mb-3">Services</h3>
+          {(q.lineItems||[]).map(item => (
+            <div key={item.serviceId} className="flex justify-between py-3 border-b border-slate-100 last:border-0">
+              <div><p className="font-medium text-slate-800">{item.serviceName}</p><p className="text-sm text-slate-500">{item.summary}</p></div>
+              <span className="font-semibold text-slate-800 tabular-nums whitespace-nowrap ml-4">{fmt(item.price)}</span>
+            </div>
+          ))}
+          {/* Internal notes per service */}
+          {q.svcNotes && Object.entries(q.svcNotes).filter(([,v])=>v).length > 0 && (
+            <div className="mt-3 pt-3 border-t border-slate-100">
+              <h4 className="text-xs text-slate-400 uppercase tracking-wider font-semibold mb-2">Internal Notes</h4>
+              {Object.entries(q.svcNotes).filter(([,v])=>v).map(([svcId, note]) => (
+                <div key={svcId} className="text-sm text-slate-600 mb-1"><span className="font-medium">{SERVICE_META[svcId]?.name}:</span> {note}</div>
+              ))}
+            </div>
+          )}
+        </div>
+        {/* Pricing Summary */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 mb-4">
+          <h3 className="text-xs text-slate-400 uppercase tracking-wider font-semibold mb-3">Pricing</h3>
+          <PriceRow label="Subtotal" amount={q.subtotal}/>
+          {(q.discountDetails||[]).map((d,i) => <PriceRow key={i} label={d.name} amount={d.amount} discount/>)}
+          <div className="border-t border-slate-300 mt-2 pt-2"><PriceRow label={q.isRecurring?"Per Visit Total":"Total Due"} amount={q.total} large/></div>
+        </div>
+        {/* Recurring Details */}
+        {q.isRecurring && q.recurringDetails && (
+          <div className="bg-purple-50 rounded-2xl border border-purple-200 p-5 mb-4">
+            <h3 className="text-xs text-purple-600 uppercase tracking-wider font-semibold mb-3">🔄 Recurring Contract</h3>
+            <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+              <span className="text-slate-500">Frequency</span><span className="font-medium text-slate-700 capitalize">{q.recurringDetails.frequency}</span>
+              <span className="text-slate-500">Duration</span><span className="font-medium text-slate-700">{q.recurringDetails.contractMonths} months</span>
+              {q.recurringDetails.startDate && <><span className="text-slate-500">Start</span><span className="font-medium text-slate-700">{new Date(q.recurringDetails.startDate+"T00:00").toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"})}</span></>}
+            </div>
+          </div>
+        )}
+        {/* Schedule Details */}
+        {q.scheduledDate && (
+          <div className="bg-sky-50 rounded-2xl border border-sky-200 p-5 mb-4">
+            <h3 className="text-xs text-sky-600 uppercase tracking-wider font-semibold mb-3">📅 Scheduled</h3>
+            <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+              <span className="text-slate-500">Date</span><span className="font-medium text-slate-700">{new Date(q.scheduledDate+"T00:00").toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"})}</span>
+              {q.scheduledTime && <><span className="text-slate-500">Time</span><span className="font-medium text-slate-700">{q.scheduledTime}</span></>}
+              {q.scheduledDuration && <><span className="text-slate-500">Duration</span><span className="font-medium text-slate-700">{q.scheduledDuration} hrs</span></>}
+            </div>
+            {q.scheduledNotes && <p className="text-sm text-slate-600 mt-2">{q.scheduledNotes}</p>}
+          </div>
+        )}
+        {/* Send Details */}
+        {q.sentVia && (
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 mb-4">
+            <h3 className="text-xs text-slate-400 uppercase tracking-wider font-semibold mb-2">Delivery</h3>
+            <p className="text-sm text-slate-600">Sent via <span className="font-medium capitalize">{q.sentVia === "both" ? "Email & Text" : q.sentVia}</span></p>
+          </div>
+        )}
+      </div></div>
+      {showDelete && <ConfirmDialog title="Delete Quote" message={`Delete quote ${q.quoteNumber} for ${q.customer.name}? This cannot be undone.`} onConfirm={() => { onDelete(q.id); }} onCancel={() => setShowDelete(false)} />}
+    </div>
+  );
+};
+
+// ============================================================
+// CUSTOMER DETAIL VIEW
+// ============================================================
+const CustomerDetail = ({ customer, quotes, contracts, onBack, onEdit, onDelete, onViewQuote, onViewContract }) => {
+  const [showDelete, setShowDelete] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState({ name: customer.name, phone: customer.phone, email: customer.email, address: customer.address || "" });
+  if (!customer) return null;
+
+  const relatedQuotes = quotes.filter(q => q.customerId === customer.id);
+  const relatedContracts = contracts.filter(c => c.customerId === customer.id);
+  const totalRevenue = relatedQuotes.reduce((s, q) => s + (q.total || 0), 0);
+
+  if (editing) return (
+    <div className="flex flex-col h-full bg-slate-50">
+      <Header title="Edit Customer" onBack={() => setEditing(false)}/>
+      <div className="flex-1 px-4 py-6 overflow-y-auto"><div className="max-w-lg mx-auto space-y-4">
+        <Input label="Full Name" value={draft.name} onChange={v => setDraft(d => ({...d, name: v}))} placeholder="Customer name" />
+        <Input label="Phone" value={draft.phone} onChange={v => setDraft(d => ({...d, phone: formatPhone(v)}))} placeholder="(555) 123-4567" />
+        <Input label="Email" value={draft.email} onChange={v => setDraft(d => ({...d, email: v}))} placeholder="customer@email.com" />
+        <Input label="Address" value={draft.address} onChange={v => setDraft(d => ({...d, address: v}))} placeholder="123 Main St, City, ST" />
+      </div></div>
+      <div className="px-4 py-4 bg-white border-t border-slate-100"><div className="max-w-lg mx-auto">
+        <Btn onClick={() => { onEdit(customer.id, draft); setEditing(false); }} disabled={!draft.name || !draft.phone || !draft.email} size="lg" className="w-full" v="success">Save Changes</Btn>
+      </div></div>
+    </div>
+  );
+
+  return (
+    <div className="flex flex-col h-full bg-slate-50">
+      <Header title="Customer Details" onBack={onBack} right={
+        <div className="flex gap-2">
+          <button onClick={() => setEditing(true)} className="px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 text-slate-600 hover:bg-slate-50">Edit</button>
+          <button onClick={() => setShowDelete(true)} className="px-3 py-1.5 rounded-lg text-xs font-medium border border-red-200 text-red-600 hover:bg-red-50">Delete</button>
+        </div>
+      }/>
+      <div className="flex-1 px-4 py-4 overflow-y-auto"><div className="max-w-lg mx-auto">
+        {/* Customer Info Card */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 mb-4">
+          <div className="flex items-center gap-3 mb-4">
+            <div className="w-14 h-14 rounded-full flex items-center justify-center text-xl font-bold text-white" style={{backgroundColor:BRAND.dark}}>{customer.name.charAt(0).toUpperCase()}</div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs px-1.5 py-0.5 rounded font-medium" style={{backgroundColor: customer.type==="commercial" ? "#EDE9FE" : "#E0F2FE", color: customer.type==="commercial" ? "#7C3AED" : BRAND.dark}}>{customer.type==="commercial"?"COMM":"RES"}</span>
+                <p className="font-bold text-slate-800 text-lg">{customer.name}</p>
+              </div>
+              <p className="text-sm text-slate-500">Customer since {new Date(customer.createdAt).toLocaleDateString("en-US",{month:"short",year:"numeric"})}</p>
+            </div>
+          </div>
+          <div className="space-y-2">
+            <p className="text-sm text-slate-600">📧 {customer.email}</p>
+            <p className="text-sm text-slate-600">📱 {customer.phone}</p>
+            {customer.address && <p className="text-sm text-slate-600">📍 {customer.address}</p>}
+          </div>
+        </div>
+        {/* Stats Row */}
+        <div className="grid grid-cols-3 gap-3 mb-4">
+          <div className="bg-white rounded-xl border border-slate-200 p-3 text-center">
+            <p className="text-2xl font-bold" style={{color:BRAND.dark}}>{relatedQuotes.length}</p>
+            <p className="text-xs text-slate-500">Quotes</p>
+          </div>
+          <div className="bg-white rounded-xl border border-slate-200 p-3 text-center">
+            <p className="text-2xl font-bold" style={{color:BRAND.dark}}>{relatedContracts.length}</p>
+            <p className="text-xs text-slate-500">Contracts</p>
+          </div>
+          <div className="bg-white rounded-xl border border-slate-200 p-3 text-center">
+            <p className="text-2xl font-bold" style={{color:BRAND.dark}}>{fmt(totalRevenue)}</p>
+            <p className="text-xs text-slate-500">Revenue</p>
+          </div>
+        </div>
+        {/* Related Quotes */}
+        <div className="mb-4">
+          <h3 className="text-xs text-slate-400 uppercase tracking-wider font-semibold mb-2 px-1">Quotes ({relatedQuotes.length})</h3>
+          {relatedQuotes.length === 0 ? <p className="text-sm text-slate-400 px-1">No quotes for this customer.</p> :
+            relatedQuotes.map(q => (
+              <button key={q.id} onClick={() => onViewQuote(q)} className="w-full bg-white rounded-xl p-4 flex items-center justify-between border border-slate-100 hover:border-sky-200 text-left mb-2">
+                <div>
+                  <p className="font-medium text-slate-800">{q.quoteNumber}</p>
+                  <p className="text-xs text-slate-500">{new Date(q.createdAt).toLocaleDateString()}</p>
+                </div>
+                <div className="text-right">
+                  <p className="font-bold text-slate-800">{fmt(q.total)}</p>
+                  <span className={cn("text-xs px-2 py-0.5 rounded-full font-medium", q.status==="sent"?"bg-emerald-100 text-emerald-700":q.status==="scheduled"?"bg-sky-100 text-sky-700":"bg-amber-100 text-amber-700")}>{q.status==="sent"?"Sent":q.status==="scheduled"?"Scheduled":"Draft"}</span>
+                </div>
+              </button>
+            ))
+          }
+        </div>
+        {/* Related Contracts */}
+        <div className="mb-4">
+          <h3 className="text-xs text-slate-400 uppercase tracking-wider font-semibold mb-2 px-1">Contracts ({relatedContracts.length})</h3>
+          {relatedContracts.length === 0 ? <p className="text-sm text-slate-400 px-1">No contracts for this customer.</p> :
+            relatedContracts.map(c => (
+              <button key={c.id} onClick={() => onViewContract(c)} className="w-full bg-white rounded-xl p-4 flex items-center justify-between border border-slate-100 hover:border-sky-200 text-left mb-2">
+                <div>
+                  <p className="font-medium text-slate-800">{c.contractId}</p>
+                  <p className="text-xs text-slate-500">{c.services.map(s => SERVICE_META[s]?.name).join(", ")}</p>
+                </div>
+                <div className="text-right">
+                  <p className="font-bold text-slate-800">{fmt(c.perVisitTotal)}/visit</p>
+                  <span className="text-xs text-slate-500 capitalize">{c.frequency}</span>
+                </div>
+              </button>
+            ))
+          }
+        </div>
+      </div></div>
+      {showDelete && <ConfirmDialog title="Delete Customer" message={`Delete ${customer.name} and all their data? This cannot be undone.`} onConfirm={() => onDelete(customer.id)} onCancel={() => setShowDelete(false)} />}
+    </div>
+  );
+};
+
+// ============================================================
+// CONTRACT DETAIL VIEW
+// ============================================================
+const ContractDetail = ({ contract, quote, onBack, onViewQuote, onDelete }) => {
+  const [showDelete, setShowDelete] = useState(false);
+  if (!contract) return null;
+  const c = contract;
+  const getEndDate = () => { if (!c.startDate||!c.contractMonths) return null; const end = new Date(c.startDate+"T00:00"); end.setMonth(end.getMonth()+c.contractMonths); return end; };
+  const end = getEndDate();
+  const visitCount = (() => { const m=c.contractMonths||0; if(c.frequency==="weekly") return Math.round(m*4.33); if(c.frequency==="biweekly") return Math.round(m*2.17); if(c.frequency==="monthly") return m; if(c.frequency==="quarterly") return Math.floor(m/3); return m; })();
+  const totalValue = visitCount * (c.perVisitTotal || 0);
+
+  return (
+    <div className="flex flex-col h-full bg-slate-50">
+      <Header title="Contract Details" onBack={onBack} right={
+        <button onClick={() => setShowDelete(true)} className="px-3 py-1.5 rounded-lg text-xs font-medium border border-red-200 text-red-600 hover:bg-red-50">Delete</button>
+      }/>
+      <div className="flex-1 px-4 py-4 overflow-y-auto"><div className="max-w-lg mx-auto">
+        {/* Contract Header */}
+        <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm mb-4">
+          <div className="text-white px-6 py-5 text-center" style={{background:`linear-gradient(135deg, ${BRAND.darker}, ${BRAND.dark})`}}>
+            <p className="text-sky-200 text-sm">Service Contract</p>
+            <p className="text-2xl font-bold mt-1">{c.contractId}</p>
+            <p className="text-sky-200 text-sm mt-1">{c.quoteType==="commercial"?"Commercial":"Residential"}</p>
+          </div>
+        </div>
+        {/* Customer */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 mb-4">
+          <h3 className="text-xs text-slate-400 uppercase tracking-wider font-semibold mb-3">Customer</h3>
+          <p className="font-semibold text-slate-800">{c.customer.name}</p>
+          {c.customer.address && <p className="text-sm text-slate-500 mt-1">📍 {c.customer.address}</p>}
+          <p className="text-sm text-slate-500 mt-1">{c.customer.email}</p>
+          <p className="text-sm text-slate-500">{c.customer.phone}</p>
+        </div>
+        {/* Contract Details Grid */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 mb-4">
+          <h3 className="text-xs text-slate-400 uppercase tracking-wider font-semibold mb-3">Contract Terms</h3>
+          <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+            <span className="text-slate-500">Frequency</span><span className="font-medium text-slate-700 capitalize">{c.frequency}</span>
+            <span className="text-slate-500">Duration</span><span className="font-medium text-slate-700">{c.contractMonths} months</span>
+            <span className="text-slate-500">Start Date</span><span className="font-medium text-slate-700">{c.startDate ? new Date(c.startDate+"T00:00").toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"}) : "—"}</span>
+            <span className="text-slate-500">End Date</span><span className="font-medium text-slate-700">{end ? end.toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"}) : "—"}</span>
+            <span className="text-slate-500">Per Visit</span><span className="font-medium text-slate-700">{fmt(c.perVisitTotal)}</span>
+            <span className="text-slate-500">Total Visits</span><span className="font-medium text-slate-700">{visitCount}</span>
+            <span className="text-slate-500 font-semibold">Total Value</span><span className="font-bold" style={{color:BRAND.dark}}>{fmt(totalValue)}</span>
+          </div>
+        </div>
+        {/* Services */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 mb-4">
+          <h3 className="text-xs text-slate-400 uppercase tracking-wider font-semibold mb-3">Included Services</h3>
+          <div className="flex flex-wrap gap-2">{(c.services||[]).map(s => <span key={s} className="text-sm px-3 py-1.5 rounded-full bg-sky-50 font-medium" style={{color:BRAND.dark}}>{SERVICE_META[s]?.icon} {SERVICE_META[s]?.name}</span>)}</div>
+        </div>
+        {/* Line Items */}
+        {c.lineItems && c.lineItems.length > 0 && (
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 mb-4">
+            <h3 className="text-xs text-slate-400 uppercase tracking-wider font-semibold mb-3">Per-Visit Breakdown</h3>
+            {c.lineItems.map(item => (
+              <div key={item.serviceId} className="flex justify-between py-2 border-b border-slate-100 last:border-0">
+                <div><p className="font-medium text-slate-800 text-sm">{item.serviceName}</p><p className="text-xs text-slate-500">{item.summary}</p></div>
+                <span className="font-semibold text-slate-800 text-sm tabular-nums">{fmt(item.price)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+        {/* Originating Quote Link */}
+        {quote ? (
+          <button onClick={() => onViewQuote(quote)} className="w-full bg-sky-50 rounded-2xl border border-sky-200 p-5 mb-4 text-left hover:border-sky-400 transition-colors">
+            <h3 className="text-xs text-sky-600 uppercase tracking-wider font-semibold mb-2">📋 Originating Quote</h3>
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="font-medium text-slate-800">{quote.quoteNumber}</p>
+                <p className="text-xs text-slate-500">{new Date(quote.createdAt).toLocaleDateString()}</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <p className="font-bold text-slate-800">{fmt(quote.total)}</p>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={BRAND.dark} strokeWidth="2"><path d="M9 18l6-6-6-6"/></svg>
+              </div>
+            </div>
+          </button>
+        ) : (
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 mb-4">
+            <h3 className="text-xs text-slate-400 uppercase tracking-wider font-semibold mb-2">📋 Originating Quote</h3>
+            <p className="text-sm text-slate-400">Quote {c.quoteNumber || "—"}</p>
+          </div>
+        )}
+      </div></div>
+      {showDelete && <ConfirmDialog title="Delete Contract" message={`Delete contract ${c.contractId}? This cannot be undone.`} onConfirm={() => onDelete(c.id)} onCancel={() => setShowDelete(false)} />}
+    </div>
+  );
+};
+
+// ============================================================
+// HOME TAB
+// ============================================================
+const HomeTab = ({ onNewQuote, hasDraft, onResumeDraft, quotes = [], contracts = [] }) => {
+  const thisMonth = new Date(); thisMonth.setDate(1); const monthStart = thisMonth.toISOString();
+  const monthQuotes = quotes.filter(q => q.createdAt >= monthStart);
+  const monthRevenue = monthQuotes.reduce((s, q) => s + (q.total || 0), 0);
+  return (
+    <div className="flex-1 flex flex-col items-center justify-center px-6 bg-slate-50">
+      <div className="w-full max-w-md text-center">
+        <div className="mb-6 py-10 rounded-3xl" style={{background:`linear-gradient(135deg, ${BRAND.darker}, ${BRAND.dark})`}}>
+          <Logo size={160} />
+          <p className="text-sky-200 text-sm mt-3">Professional Quoting Tool</p>
+        </div>
+        {hasDraft && (
+          <button onClick={onResumeDraft} className="w-full mb-4 bg-amber-50 border-2 border-amber-300 rounded-2xl p-4 text-left hover:border-amber-400 transition-colors">
+            <div className="flex items-center gap-3"><span className="text-2xl">📝</span><div><p className="font-semibold text-amber-800">Resume Draft Quote</p><p className="text-sm text-amber-600">You have an unfinished quote in progress</p></div></div>
+          </button>
+        )}
+        <Btn onClick={() => onNewQuote("residential")} size="lg" className="w-full mb-3 text-lg py-5">🏠  New Residential Quote</Btn>
+        <Btn onClick={() => onNewQuote("commercial")} v="secondary" size="lg" className="w-full text-lg py-5">🏢  New Commercial Quote</Btn>
+        {quotes.length > 0 && (
+          <div className="grid grid-cols-3 gap-3 mt-6">
+            <div className="bg-white rounded-xl border border-slate-200 p-3 text-center"><p className="text-xl font-bold" style={{color:BRAND.dark}}>{quotes.length}</p><p className="text-xs text-slate-500">Total Quotes</p></div>
+            <div className="bg-white rounded-xl border border-slate-200 p-3 text-center"><p className="text-xl font-bold" style={{color:BRAND.dark}}>{monthQuotes.length}</p><p className="text-xs text-slate-500">This Month</p></div>
+            <div className="bg-white rounded-xl border border-slate-200 p-3 text-center"><p className="text-xl font-bold" style={{color:BRAND.dark}}>{fmt(monthRevenue)}</p><p className="text-xs text-slate-500">Month Rev.</p></div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+// ============================================================
+// CUSTOMERS TAB
+// ============================================================
+const CustomersTab = ({ customers, onView }) => {
+  const [search, setSearch] = useState("");
+  const [typeFilter, setTypeFilter] = useState("all");
+
+  const filtered = customers.filter(c => {
+    if (typeFilter !== "all" && c.type !== typeFilter) return false;
+    if (search) {
+      const q = search.toLowerCase();
+      return c.name.toLowerCase().includes(q) || c.email.toLowerCase().includes(q) || c.phone.includes(q) || (c.address||"").toLowerCase().includes(q);
+    }
+    return true;
+  });
+
+  return (
+    <div className="flex-1 flex flex-col bg-slate-50">
+      <div className="bg-white px-4 py-3 border-b border-slate-100">
+        <h1 className="text-lg font-bold text-slate-800 mb-3">Customers</h1>
+        <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by name, email, phone, or address..." className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-sky-400 mb-3" />
+        <div className="flex gap-2">
+          {[{k:"all",l:"All"},{k:"residential",l:"Residential"},{k:"commercial",l:"Commercial"}].map(f => (
+            <button key={f.k} onClick={() => setTypeFilter(f.k)} className={cn("px-3 py-1.5 rounded-lg text-xs font-medium border", typeFilter===f.k ? "text-white border-transparent" : "border-slate-200 text-slate-600 bg-white")} style={typeFilter===f.k?{backgroundColor:BRAND.dark}:{}}>{f.l}</button>
+          ))}
+        </div>
+      </div>
+      <div className="flex-1 px-4 py-3 overflow-y-auto">
+        {filtered.length === 0 ? (
+          <div className="text-center text-slate-400 py-12">{customers.length === 0 ? "No customers yet. They'll be saved when you complete quotes." : "No customers match your search."}</div>
+        ) : filtered.map(c => (
+          <button key={c.id} onClick={() => onView && onView(c)} className="w-full bg-white rounded-xl p-4 border border-slate-100 mb-2 text-left hover:border-sky-200 transition-colors">
+            <div className="flex items-start justify-between">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs px-1.5 py-0.5 rounded font-medium" style={{backgroundColor: c.type==="commercial" ? "#EDE9FE" : "#E0F2FE", color: c.type==="commercial" ? "#7C3AED" : BRAND.dark}}>{c.type==="commercial"?"COMM":"RES"}</span>
+                  <p className="font-semibold text-slate-800">{c.name}</p>
+                </div>
+                <p className="text-sm text-slate-500 mt-1">{c.email}</p>
+                <p className="text-sm text-slate-500">{c.phone}</p>
+                {c.address && <p className="text-sm text-slate-400 mt-0.5">📍 {c.address}</p>}
+              </div>
+              <div className="text-right flex items-center gap-2">
+                <div>
+                  <p className="text-xs text-slate-400">{c.quoteCount || 0} quote{(c.quoteCount||0)!==1?"s":""}</p>
+                  {c.lastQuoteDate && <p className="text-xs text-slate-400 mt-0.5">Last: {new Date(c.lastQuoteDate).toLocaleDateString()}</p>}
+                </div>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2"><path d="M9 18l6-6-6-6"/></svg>
+              </div>
+            </div>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+// ============================================================
+// CUSTOMER CHOOSER (New or Existing)
+// ============================================================
+const CustomerChooser = ({ quoteType, onNew, onExisting, onBack }) => (
+  <div className="flex flex-col h-full bg-slate-50">
+    <Header title={`${quoteType==="commercial"?"Commercial":"Residential"} Quote`} onBack={onBack} />
+    <div className="flex-1 flex flex-col items-center justify-center px-6">
+      <div className="w-full max-w-md">
+        <div className="flex items-center justify-center gap-2 mb-6">
+          <span className="text-xs px-2 py-1 rounded-full font-semibold text-white" style={{backgroundColor:quoteType==="commercial"?"#7C3AED":BRAND.dark}}>{quoteType==="commercial"?"🏢 Commercial":"🏠 Residential"}</span>
+        </div>
+        <h2 className="text-xl font-bold text-slate-800 text-center mb-2">Who is this quote for?</h2>
+        <p className="text-slate-500 text-center mb-8">Select an existing customer or create a new one.</p>
+        <button onClick={onExisting} className="w-full bg-white rounded-2xl border-2 border-slate-200 p-5 flex items-center gap-4 text-left hover:border-sky-300 transition-colors mb-3">
+          <div className="w-12 h-12 rounded-xl flex items-center justify-center text-2xl flex-shrink-0" style={{backgroundColor:"#E0F2FE"}}>🔍</div>
+          <div className="flex-1"><p className="font-semibold text-slate-800">Existing Customer</p><p className="text-sm text-slate-500">Search and select from your customer list</p></div>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-slate-400"><path d="M9 18l6-6-6-6"/></svg>
+        </button>
+        <button onClick={onNew} className="w-full bg-white rounded-2xl border-2 border-slate-200 p-5 flex items-center gap-4 text-left hover:border-sky-300 transition-colors">
+          <div className="w-12 h-12 rounded-xl flex items-center justify-center text-2xl flex-shrink-0" style={{backgroundColor:"#ECFDF5"}}>➕</div>
+          <div className="flex-1"><p className="font-semibold text-slate-800">New Customer</p><p className="text-sm text-slate-500">Enter customer details from scratch</p></div>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-slate-400"><path d="M9 18l6-6-6-6"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+);
+
+// ============================================================
+// CUSTOMER SEARCH & SELECT
+// ============================================================
+const CustomerSearch = ({ customers, quoteType, onSelect, onBack }) => {
+  const [search, setSearch] = useState("");
+  const filtered = customers.filter(c => {
+    if (!search) return true;
+    const q = search.toLowerCase();
+    return c.name.toLowerCase().includes(q) || c.email.toLowerCase().includes(q) || c.phone.includes(q) || (c.address||"").toLowerCase().includes(q);
+  }).slice(0, 20);
+
+  return (
+    <div className="flex flex-col h-full bg-slate-50">
+      <Header title="Select Customer" onBack={onBack} />
+      <div className="bg-white px-4 py-3 border-b border-slate-100">
+        <div className="relative">
+          <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+          </div>
+          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by name, phone, email, or address..." autoFocus className="w-full pl-10 pr-4 py-3 rounded-xl border-2 border-slate-200 text-base outline-none focus:border-sky-500" />
+        </div>
+      </div>
+      <div className="flex-1 px-4 py-3 overflow-y-auto">
+        {filtered.length === 0 ? (
+          <div className="text-center text-slate-400 py-12">{customers.length === 0 ? "No customers saved yet." : "No customers match your search."}</div>
+        ) : filtered.map(c => (
+          <button key={c.id} onClick={() => onSelect(c)} className="w-full bg-white rounded-xl p-4 flex items-center justify-between border border-slate-100 hover:border-sky-200 transition-colors text-left mb-2">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs px-1.5 py-0.5 rounded font-medium" style={{backgroundColor: c.type==="commercial" ? "#EDE9FE" : "#E0F2FE", color: c.type==="commercial" ? "#7C3AED" : BRAND.dark}}>{c.type==="commercial"?"COMM":"RES"}</span>
+                <p className="font-semibold text-slate-800">{c.name}</p>
+              </div>
+              <p className="text-sm text-slate-500 mt-0.5">{c.phone} • {c.email}</p>
+              {c.address && <p className="text-xs text-slate-400 mt-0.5">📍 {c.address}</p>}
+            </div>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-slate-400 flex-shrink-0"><path d="M9 18l6-6-6-6"/></svg>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+// ============================================================
+// QUOTES TAB
+// ============================================================
+const QuotesTab = ({ quotes, onView }) => {
+  const [filter, setFilter] = useState("all");
+  const [typeFilter, setTypeFilter] = useState("all");
+  const [search, setSearch] = useState("");
+
+  const filtered = quotes.filter(q => {
+    if (filter !== "all" && q.status !== filter) return false;
+    if (typeFilter !== "all" && q.quoteType !== typeFilter) return false;
+    if (search && !q.customer.name.toLowerCase().includes(search.toLowerCase()) && !q.quoteNumber.toLowerCase().includes(search.toLowerCase())) return false;
+    return true;
+  });
+
+  return (
+    <div className="flex-1 flex flex-col bg-slate-50">
+      <div className="bg-white px-4 py-3 border-b border-slate-100">
+        <h1 className="text-lg font-bold text-slate-800 mb-3">All Quotes</h1>
+        <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by customer or quote #..." className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-sky-400 mb-3" />
+        <div className="flex gap-2 mb-2">
+          {[{k:"all",l:"All"},{k:"sent",l:"Sent"},{k:"draft",l:"Draft"},{k:"scheduled",l:"Scheduled"}].map(f => (
+            <button key={f.k} onClick={() => setFilter(f.k)} className={cn("px-3 py-1.5 rounded-lg text-xs font-medium border", filter===f.k ? "text-white border-transparent" : "border-slate-200 text-slate-600 bg-white")} style={filter===f.k?{backgroundColor:BRAND.dark}:{}}>{f.l}</button>
+          ))}
+        </div>
+        <div className="flex gap-2">
+          {[{k:"all",l:"All Types"},{k:"residential",l:"Residential"},{k:"commercial",l:"Commercial"}].map(f => (
+            <button key={f.k} onClick={() => setTypeFilter(f.k)} className={cn("px-3 py-1.5 rounded-lg text-xs font-medium border", typeFilter===f.k ? "text-white border-transparent" : "border-slate-200 text-slate-600 bg-white")} style={typeFilter===f.k?{backgroundColor:BRAND.mid}:{}}>{f.l}</button>
+          ))}
+        </div>
+      </div>
+      <div className="flex-1 px-4 py-3 overflow-y-auto">
+        {filtered.length === 0 ? (
+          <div className="text-center text-slate-400 py-12">{quotes.length === 0 ? "No quotes yet. Create your first one!" : "No quotes match your filters."}</div>
+        ) : filtered.map(q => (
+          <button key={q.id} onClick={() => onView(q)} className="w-full bg-white rounded-xl p-4 flex items-center justify-between border border-slate-100 hover:border-sky-200 transition-colors text-left mb-2">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs px-1.5 py-0.5 rounded font-medium" style={{backgroundColor: q.quoteType==="commercial" ? "#EDE9FE" : "#E0F2FE", color: q.quoteType==="commercial" ? "#7C3AED" : BRAND.dark}}>{q.quoteType==="commercial"?"COMM":"RES"}</span>
+                <p className="font-semibold text-slate-800">{q.customer.name}</p>
+              </div>
+              <p className="text-sm text-slate-500 mt-0.5">{q.quoteNumber} • {new Date(q.createdAt).toLocaleDateString()}</p>
+              {q.scheduledDate && <p className="text-xs text-emerald-600 mt-0.5">📅 Scheduled: {q.scheduledDate}</p>}
+              {q.isRecurring && <p className="text-xs text-purple-600 mt-0.5">🔄 Recurring ({q.recurringDetails?.frequency})</p>}
+            </div>
+            <div className="text-right">
+              <p className="font-bold text-lg text-slate-800">{fmt(q.total)}</p>
+              <span className={cn("text-xs px-2 py-0.5 rounded-full font-medium", q.status==="sent"?"bg-emerald-100 text-emerald-700":q.status==="scheduled"?"bg-sky-100 text-sky-700":"bg-amber-100 text-amber-700")}>{q.status==="sent"?"Sent":q.status==="scheduled"?"Scheduled":"Draft"}</span>
+            </div>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+// ============================================================
+// CONTRACTS TAB
+// ============================================================
+const ContractsTab = ({ contracts, onView }) => {
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [search, setSearch] = useState("");
+
+  const getEndDate = (c) => {
+    if (!c.startDate || !c.contractMonths) return "—";
+    const end = new Date(c.startDate + "T00:00");
+    end.setMonth(end.getMonth() + c.contractMonths);
+    return end.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  };
+
+  const getEndDateObj = (c) => {
+    if (!c.startDate || !c.contractMonths) return null;
+    const end = new Date(c.startDate + "T00:00");
+    end.setMonth(end.getMonth() + c.contractMonths);
+    return end;
+  };
+
+  const getStatus = (c) => {
+    if (!c.startDate) return "pending";
+    const now = new Date();
+    const start = new Date(c.startDate + "T00:00");
+    const end = getEndDateObj(c);
+    if (!end) return "pending";
+    if (now < start) return "upcoming";
+    if (now > end) return "expired";
+    return "active";
+  };
+
+  const isApproachingRenewal = (c) => {
+    const end = getEndDateObj(c);
+    if (!end) return false;
+    const now = new Date();
+    const st = getStatus(c);
+    if (st !== "active") return false;
+    const daysLeft = Math.ceil((end - now) / (1000 * 60 * 60 * 24));
+    return daysLeft <= 60 && daysLeft >= 0;
+  };
+
+  const getVisitCount = (c) => {
+    if (!c.contractMonths || !c.frequency) return 0;
+    const m = c.contractMonths;
+    if (c.frequency === "weekly") return Math.round(m * 4.33);
+    if (c.frequency === "biweekly") return Math.round(m * 2.17);
+    if (c.frequency === "monthly") return m;
+    if (c.frequency === "quarterly") return Math.floor(m / 3);
+    return m;
+  };
+
+  const getContractValue = (c) => getVisitCount(c) * (c.perVisitTotal || 0);
+
+  const filtered = contracts.filter(c => {
+    if (statusFilter === "renewal") { if (!isApproachingRenewal(c)) return false; }
+    else if (statusFilter !== "all" && getStatus(c) !== statusFilter) return false;
+    if (search && !c.customer.name.toLowerCase().includes(search.toLowerCase()) && !c.contractId.toLowerCase().includes(search.toLowerCase())) return false;
+    return true;
+  });
+
+  const totalFilteredValue = filtered.reduce((sum, c) => sum + getContractValue(c), 0);
+
+  const statusColors = { active: "bg-emerald-100 text-emerald-700", upcoming: "bg-sky-100 text-sky-700", expired: "bg-slate-100 text-slate-500", pending: "bg-amber-100 text-amber-700", renewal: "bg-orange-100 text-orange-700" };
+  const statusLabels = { active: "Active", upcoming: "Upcoming", expired: "Expired", pending: "Pending", renewal: "Renewal" };
+
+  return (
+    <div className="flex-1 flex flex-col bg-slate-50">
+      <div className="bg-white px-4 py-3 border-b border-slate-100">
+        <h1 className="text-lg font-bold text-slate-800 mb-3">Service Contracts</h1>
+        <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by customer or contract #..." className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-sky-400 mb-3" />
+        <div className="flex flex-wrap gap-2">
+          {[{k:"all",l:"All"},{k:"active",l:"Active"},{k:"renewal",l:"Renewal"},{k:"upcoming",l:"Upcoming"},{k:"expired",l:"Expired"}].map(f => (
+            <button key={f.k} onClick={() => setStatusFilter(f.k)} className={cn("px-3 py-1.5 rounded-lg text-xs font-medium border", statusFilter===f.k ? "text-white border-transparent" : "border-slate-200 text-slate-600 bg-white")} style={statusFilter===f.k?{backgroundColor:BRAND.dark}:{}}>{f.l}</button>
+          ))}
+        </div>
+        {filtered.length > 0 && (
+          <div className="flex items-center justify-between mt-3 px-1">
+            <span className="text-xs text-slate-500">{filtered.length} contract{filtered.length !== 1 ? "s" : ""}</span>
+            <span className="text-sm font-bold" style={{color:BRAND.dark}}>Total Value: {fmt(totalFilteredValue)}</span>
+          </div>
+        )}
+      </div>
+      <div className="flex-1 px-4 py-3 overflow-y-auto">
+        {filtered.length === 0 ? (
+          <div className="text-center text-slate-400 py-12">{contracts.length === 0 ? "No contracts yet. Recurring quotes will appear here." : "No contracts match your filters."}</div>
+        ) : filtered.map(c => {
+          const st = getStatus(c);
+          const approaching = isApproachingRenewal(c);
+          const displayStatus = approaching ? "renewal" : st;
+          const endObj = getEndDateObj(c);
+          const daysLeft = endObj ? Math.ceil((endObj - new Date()) / (1000 * 60 * 60 * 24)) : null;
+          return (
+            <button key={c.id} onClick={() => onView && onView(c)} className={cn("w-full bg-white rounded-xl p-4 mb-2 text-left hover:border-sky-200 transition-colors", approaching ? "border-2 border-orange-300" : "border border-slate-100")}>
+              <div className="flex items-start justify-between mb-2">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs px-1.5 py-0.5 rounded font-medium" style={{backgroundColor: c.quoteType==="commercial" ? "#EDE9FE" : "#E0F2FE", color: c.quoteType==="commercial" ? "#7C3AED" : BRAND.dark}}>{c.quoteType==="commercial"?"COMM":"RES"}</span>
+                    <p className="font-semibold text-slate-800">{c.customer.name}</p>
+                  </div>
+                  <p className="text-sm text-slate-500 mt-0.5">{c.contractId}</p>
+                </div>
+                <div className="flex flex-col items-end gap-1">
+                  <span className={cn("text-xs px-2 py-0.5 rounded-full font-medium", statusColors[displayStatus])}>{statusLabels[displayStatus]}</span>
+                  {approaching && daysLeft !== null && <span className="text-xs text-orange-600 font-medium">{daysLeft} days left</span>}
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm mt-3 bg-slate-50 rounded-lg p-3">
+                <span className="text-slate-500">Frequency</span><span className="font-medium text-slate-700 capitalize">{c.frequency}</span>
+                <span className="text-slate-500">Duration</span><span className="font-medium text-slate-700">{c.contractMonths} months</span>
+                <span className="text-slate-500">Start</span><span className="font-medium text-slate-700">{c.startDate ? new Date(c.startDate+"T00:00").toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"}) : "—"}</span>
+                <span className="text-slate-500">End</span><span className="font-medium text-slate-700">{getEndDate(c)}</span>
+                <span className="text-slate-500">Per Visit</span><span className="font-medium text-slate-700">{fmt(c.perVisitTotal)}</span>
+                <span className="text-slate-500">Visits</span><span className="font-medium text-slate-700">{getVisitCount(c)}</span>
+                <span className="text-slate-500 font-semibold">Total Value</span><span className="font-bold" style={{color:BRAND.dark}}>{fmt(getContractValue(c))}</span>
+              </div>
+              <div className="mt-3 flex flex-wrap gap-1">
+                {c.services.map(s => <span key={s} className="text-xs px-2 py-1 rounded-full bg-sky-50 font-medium" style={{color:BRAND.dark}}>{SERVICE_META[s]?.icon} {SERVICE_META[s]?.name}</span>)}
+              </div>
+              {c.customer.address && <p className="text-xs text-slate-400 mt-2">📍 {c.customer.address}</p>}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+// ============================================================
+// CUSTOMER INFO
+// ============================================================
+const CustomerInfo = ({ customer, onChange, onNext, onBack, quoteType }) => {
+  const [err, setErr] = useState({});
+  const validate = () => { const e={}; if(!customer.name.trim()) e.name="Required"; if(customer.phone.replace(/\D/g,"").length<10) e.phone="Valid phone required"; if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email)) e.email="Valid email required"; setErr(e); return !Object.keys(e).length; };
+  return (
+    <div className="flex flex-col h-full bg-slate-50">
+      <Header title={`${quoteType==="commercial"?"Commercial":"Residential"} Quote`} onBack={onBack} />
+      <Progress current="customer" steps={STEPS} />
+      <div className="flex-1 px-4 py-6 overflow-y-auto"><div className="max-w-lg mx-auto">
+        <div className="flex items-center gap-2 mb-5 px-1"><span className="text-xs px-2 py-1 rounded-full font-semibold text-white" style={{backgroundColor:quoteType==="commercial"?"#7C3AED":BRAND.dark}}>{quoteType==="commercial"?"🏢 Commercial":"🏠 Residential"}</span></div>
+        <Input label="Customer Name" value={customer.name} onChange={v=>onChange({...customer,name:v})} placeholder={quoteType==="commercial"?"Acme Corp":"John Smith"} required error={err.name}/>
+        <Input label="Phone Number" value={customer.phone} onChange={v=>onChange({...customer,phone:formatPhone(v)})} placeholder="(555) 123-4567" type="tel" required error={err.phone}/>
+        <Input label="Email Address" value={customer.email} onChange={v=>onChange({...customer,email:v})} placeholder="john@example.com" type="email" required error={err.email}/>
+        <AddressInput label="Service Address" value={customer.address} onChange={v=>onChange({...customer,address:v})} placeholder="Start typing an address..."/>
+      </div></div>
+      <div className="px-4 py-4 bg-white border-t border-slate-100"><div className="max-w-lg mx-auto"><Btn onClick={() => validate() && onNext()} size="lg" className="w-full">Next: Select Services →</Btn></div></div>
+    </div>
+  );
+};
+
+// ============================================================
+// SERVICE SELECTION
+// ============================================================
+const ServiceSelect = ({ meta, selected, onToggle, onNext, onBack }) => (
+  <div className="flex flex-col h-full bg-slate-50">
+    <Header title="Select Services" onBack={onBack}/>
+    <Progress current="services" steps={STEPS}/>
+    <div className="flex-1 px-4 py-6 overflow-y-auto">
+      <p className="text-slate-500 text-center mb-6">Which services does the customer need?</p>
+      <div className="max-w-lg mx-auto space-y-3">{Object.values(meta).filter(s=>s.active).map(svc => {
+        const sel = selected.includes(svc.id);
+        return <button key={svc.id} onClick={() => onToggle(svc.id)} className={cn("w-full p-5 rounded-2xl border-2 transition-all text-left flex items-start gap-4", sel ? "bg-sky-50 shadow-sm" : "border-slate-200 bg-white hover:border-sky-300")} style={sel?{borderColor:BRAND.dark}:{}}>
+          <div className={cn("w-12 h-12 rounded-xl flex items-center justify-center text-2xl flex-shrink-0", sel?"text-white":"bg-slate-100")} style={sel?{backgroundColor:BRAND.dark}:{}}>{sel?"✓":svc.icon}</div>
+          <div className="flex-1"><p className={cn("font-semibold text-lg", sel?"":"text-slate-800")} style={sel?{color:BRAND.dark}:{}}>{svc.name}</p><p className="text-sm text-slate-500 mt-0.5">{svc.description}</p></div>
+        </button>;
+      })}</div>
+    </div>
+    <div className="px-4 py-4 bg-white border-t border-slate-100"><div className="max-w-lg mx-auto">
+      <Btn onClick={onNext} disabled={!selected.length} size="lg" className="w-full">Next: Configure Details →</Btn>
+      {!selected.length && <p className="text-center text-sm text-slate-400 mt-2">Select at least one service</p>}
+    </div></div>
+  </div>
+);
+
+// ============================================================
+// SERVICE CONFIGURATION (with internal notes)
+// ============================================================
+const WindowCfg = ({cfg,set,pr}) => (<div className="space-y-1">
+  <Stepper label="Number of Windows" value={cfg.windowCount||0} onChange={v=>set({...cfg,windowCount:v})} min={1} max={200}/>
+  <Opts label="Cleaning Type" value={cfg.cleaningType||"exterior"} onChange={v=>set({...cfg,cleaningType:v})} options={[{value:"exterior",label:"Exterior Only"},{value:"interior",label:"Interior Only"},{value:"both",label:"Both Sides"}]}/>
+  <Opts label="Building Stories" value={cfg.stories||1} onChange={v=>set({...cfg,stories:v})} options={[{value:1,label:"1 Story"},{value:2,label:"2 Stories"},{value:3,label:"3+ Stories"}]}/>
+  <div className="border-t border-slate-100 pt-3 mt-3"><Toggle label="Include Screen Cleaning" checked={!!cfg.screens} onChange={v=>set({...cfg,screens:v})}/><Toggle label="Include Track Cleaning" checked={!!cfg.tracks} onChange={v=>set({...cfg,tracks:v})}/></div>
+  <div className="mt-4 bg-sky-50 rounded-xl p-4 text-right"><span className="text-sm" style={{color:BRAND.dark}}>Window Cleaning:</span><span className="text-xl font-bold ml-2" style={{color:BRAND.darker}}>{fmt(calcWindow(cfg,pr))}</span></div>
+</div>);
+
+const GutterCfg = ({cfg,set,pr}) => (<div className="space-y-1">
+  <div className="mb-4"><label className="block text-sm font-medium text-slate-600 mb-2">Quick Estimate by Home Size</label>
+    <div className="grid grid-cols-2 gap-2">{[{l:"Small (<1,500 sqft)",v:100},{l:"Medium (1,500–2,500)",v:150},{l:"Large (2,500–4,000)",v:200},{l:"XL (4,000+)",v:275}].map(p=><button key={p.v} onClick={()=>set({...cfg,linearFeet:p.v})} className={cn("px-3 py-2.5 rounded-xl text-sm font-medium border-2 transition-all",cfg.linearFeet===p.v?"text-white border-transparent":"border-slate-200 bg-white text-slate-600 hover:border-sky-300")} style={cfg.linearFeet===p.v?{backgroundColor:BRAND.dark}:{}}>{p.l}</button>)}</div>
+  </div>
+  <Stepper label="Linear Feet of Gutters" value={cfg.linearFeet||0} onChange={v=>set({...cfg,linearFeet:v})} min={10} max={1000} step={10} suffix="ft"/>
+  <Opts label="Building Stories" value={cfg.stories||1} onChange={v=>set({...cfg,stories:v})} options={[{value:1,label:"1 Story"},{value:2,label:"2 Stories"},{value:3,label:"3+ Stories"}]}/>
+  <Opts label="Gutter Condition" value={cfg.condition||"clean"} onChange={v=>set({...cfg,condition:v})} options={[{value:"clean",label:"Light Debris"},{value:"moderate",label:"Moderate"},{value:"heavy",label:"Heavy Buildup"}]}/>
+  <div className="mt-4 bg-sky-50 rounded-xl p-4 text-right"><span className="text-sm" style={{color:BRAND.dark}}>Gutter Cleaning:</span><span className="text-xl font-bold ml-2" style={{color:BRAND.darker}}>{fmt(calcGutter(cfg,pr))}</span></div>
+</div>);
+
+const SolarCfg = ({cfg,set,pr}) => (<div className="space-y-1">
+  <Stepper label="Number of Panels" value={cfg.panelCount||0} onChange={v=>set({...cfg,panelCount:v})} min={1} max={200}/>
+  <Opts label="Roof Accessibility" value={cfg.accessibility||"standard"} onChange={v=>set({...cfg,accessibility:v})} options={[{value:"easy",label:"Easy Access"},{value:"standard",label:"Standard"},{value:"difficult",label:"Difficult"}]}/>
+  <div className="mt-4 bg-sky-50 rounded-xl p-4 text-right"><span className="text-sm" style={{color:BRAND.dark}}>Solar Panel Cleaning:</span><span className="text-xl font-bold ml-2" style={{color:BRAND.darker}}>{fmt(calcSolar(cfg,pr))}</span></div>
+</div>);
+
+const DryerCfg = ({cfg,set,pr}) => (<div className="space-y-1">
+  <Stepper label="Number of Dryer Vents" value={cfg.ventCount||0} onChange={v=>set({...cfg,ventCount:v})} min={1} max={10}/>
+  <Opts label="Vent Type" value={cfg.ventType||"standard"} onChange={v=>set({...cfg,ventType:v})} options={[{value:"standard",label:"Standard"},{value:"complex",label:"Complex"}]}/>
+  <div className="border-t border-slate-100 pt-3 mt-3"><Toggle label="Include Lint Trap Deep Clean" checked={!!cfg.lintTrap} onChange={v=>set({...cfg,lintTrap:v})}/></div>
+  <p className="text-sm text-slate-500 mt-1 px-1">Camera inspection included with every vent cleaning.</p>
+  <div className="mt-4 bg-sky-50 rounded-xl p-4 text-right"><span className="text-sm" style={{color:BRAND.dark}}>Dryer Vent Cleaning:</span><span className="text-xl font-bold ml-2" style={{color:BRAND.darker}}>{fmt(calcDryer(cfg,pr))}</span></div>
+</div>);
+
+const CfgComponents = { windows: WindowCfg, gutters: GutterCfg, solar: SolarCfg, dryer: DryerCfg };
+
+const ConfigureScreen = ({ selected, meta, configs, pricing, notes, onCfg, onNote, onNext, onBack, runningTotal }) => {
+  const [expanded, setExpanded] = useState(selected[0]||"");
+  return (
+    <div className="flex flex-col h-full bg-slate-50">
+      <Header title="Service Details" onBack={onBack}/><Progress current="configure" steps={STEPS}/>
+      <div className="flex-1 px-4 py-4 overflow-y-auto"><div className="max-w-lg mx-auto space-y-3">{selected.map(svcId => {
+        const svc = meta[svcId]; const isOpen = expanded===svcId; const Comp = CfgComponents[svcId];
+        return <div key={svcId} className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+          <button onClick={() => setExpanded(isOpen?"":svcId)} className="w-full px-5 py-4 flex items-center justify-between text-left">
+            <div className="flex items-center gap-3"><span className="text-xl">{svc.icon}</span><span className="font-semibold text-slate-800">{svc.name}</span></div>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={cn("text-slate-400 transition-transform",isOpen?"rotate-180":"")}><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          {isOpen && <div className="px-5 pb-5 border-t border-slate-100 pt-4">
+            {Comp && <Comp cfg={configs[svcId]||{}} set={c=>onCfg(svcId,c)} pr={pricing[svcId]}/>}
+            <div className="mt-4 pt-4 border-t border-slate-100">
+              <label className="block text-sm font-medium text-slate-500 mb-1.5">📝 Internal Notes <span className="text-xs text-slate-400">(not shown on quote)</span></label>
+              <textarea value={notes[svcId]||""} onChange={e=>onNote(svcId,e.target.value)} placeholder="Notes about this service (access issues, special requests, etc.)" rows={2} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm outline-none resize-none focus:border-sky-400"/>
+            </div>
+          </div>}
+        </div>;
+      })}</div></div>
+      <div className="px-4 py-4 bg-white border-t border-slate-100"><div className="max-w-lg mx-auto">
+        <div className="flex justify-between items-center mb-3"><span className="text-slate-500">Running Total</span><span className="text-2xl font-bold text-slate-800">{fmt(runningTotal)}</span></div>
+        <Btn onClick={onNext} disabled={runningTotal<=0} size="lg" className="w-full">Next: Review Summary →</Btn>
+      </div></div>
+    </div>
+  );
+};
+
+// ============================================================
+// SUMMARY & DISCOUNTS
+// ============================================================
+const SummaryScreen = ({ lineItems, subtotal, discountRules, appliedDiscounts, onToggleDiscount, manualDiscount, onManualDiscount, total, selectedCount, onNext, onBack }) => {
+  const [showManual, setShowManual] = useState(false);
+  return (
+    <div className="flex flex-col h-full bg-slate-50">
+      <Header title="Quote Summary" onBack={onBack}/><Progress current="summary" steps={STEPS}/>
+      <div className="flex-1 px-4 py-4 overflow-y-auto"><div className="max-w-lg mx-auto">
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 mb-4">
+          <h3 className="font-semibold text-slate-500 text-sm uppercase tracking-wider mb-3">Services</h3>
+          {lineItems.map(item => <div key={item.serviceId} className="py-3 border-b border-slate-100 last:border-0"><div className="flex justify-between items-start"><div><p className="font-semibold text-slate-800">{item.serviceName}</p><p className="text-sm text-slate-500 mt-0.5">{item.summary}</p></div><span className="font-semibold text-slate-800 tabular-nums">{fmt(item.price)}</span></div></div>)}
+          <div className="pt-3 mt-1"><PriceRow label="Subtotal" amount={subtotal} bold/></div>
+        </div>
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 mb-4">
+          <h3 className="font-semibold text-slate-500 text-sm uppercase tracking-wider mb-3">Discounts</h3>
+          {Object.values(discountRules).filter(d=>d.active).map(d => {
+            const eligible = d.type==="bundle" ? selectedCount >= d.requiredCount : true;
+            const applied = appliedDiscounts.includes(d.id);
+            return <div key={d.id} className={cn("flex items-center justify-between py-3",!eligible?"opacity-40":"")}>
+              <div className="flex items-center gap-3">
+                <button onClick={() => eligible && onToggleDiscount(d.id)} disabled={!eligible} className={cn("w-7 h-7 rounded-lg border-2 flex items-center justify-center transition-colors",applied?"bg-emerald-500 border-emerald-500 text-white":"border-slate-300 bg-white")}>{applied&&"✓"}</button>
+                <div><p className="font-medium text-slate-700">{d.name}</p><p className="text-sm text-slate-500">{d.percentage}% off{d.type==="bundle"?` (${d.requiredCount}+ services)`:""}</p></div>
+              </div>
+              {applied && <span className="text-emerald-600 font-semibold">−{fmt(subtotal*d.percentage/100)}</span>}
+            </div>;
+          })}
+          <div className="border-t border-slate-100 pt-3 mt-2">
+            {!showManual ? <button onClick={() => setShowManual(true)} className="text-sm font-medium hover:text-sky-700" style={{color:BRAND.dark}}>+ Add Manual Discount</button> : (
+              <div className="flex items-center gap-3">
+                <div className="flex-1 flex items-center gap-2"><input type="number" value={manualDiscount.value||""} onChange={e=>{let v=Number(e.target.value); if(v<0)v=0; if(manualDiscount.type==="percent"&&v>100)v=100; if(manualDiscount.type==="flat"&&v>subtotal)v=Math.round(subtotal*100)/100; onManualDiscount({...manualDiscount,value:v});}} className="w-20 px-3 py-2 rounded-lg border border-slate-200 text-right" min="0" max={manualDiscount.type==="percent"?"100":subtotal}/>
+                  <div className="flex rounded-lg border border-slate-200 overflow-hidden">{["percent","flat"].map(t=><button key={t} onClick={()=>onManualDiscount({...manualDiscount,type:t})} className={cn("px-3 py-2 text-sm font-medium",manualDiscount.type===t?"text-white":"bg-white text-slate-600")} style={manualDiscount.type===t?{backgroundColor:BRAND.dark}:{}}>{t==="percent"?"%":"$"}</button>)}</div>
+                </div>
+                <button onClick={() => {setShowManual(false);onManualDiscount({value:0,type:"percent"});}} className="text-slate-400 hover:text-slate-600">✕</button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div></div>
+      <div className="px-4 py-4 bg-white border-t border-slate-100 shadow-[0_-4px_12px_rgba(0,0,0,0.05)]"><div className="max-w-lg mx-auto">
+        <div className="flex justify-between items-center mb-3"><span className="text-lg font-bold text-slate-700">Total</span><span className="text-3xl font-bold" style={{color:BRAND.dark}}>{fmt(total)}</span></div>
+        <Btn onClick={onNext} size="lg" className="w-full" v="success">Review Final Quote →</Btn>
+      </div></div>
+    </div>
+  );
+};
+
+// ============================================================
+// RECURRING OPTIONS
+// ============================================================
+const RecurringScreen = ({ recurring, onChange, onNext, onBack }) => (
+  <div className="flex flex-col h-full bg-slate-50">
+    <Header title="Service Schedule" onBack={onBack}/>
+    <div className="flex-1 px-4 py-6 overflow-y-auto"><div className="max-w-lg mx-auto">
+      <div className="bg-white rounded-2xl border border-slate-200 p-5 mb-4">
+        <Toggle label="This is a recurring service" checked={recurring.isRecurring} onChange={v => onChange({...recurring, isRecurring: v})}/>
+      </div>
+      {recurring.isRecurring && <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+        <Opts label="Service Frequency" value={recurring.frequency} onChange={v=>onChange({...recurring,frequency:v})} options={[{value:"weekly",label:"Weekly"},{value:"biweekly",label:"Bi-Weekly"},{value:"monthly",label:"Monthly"},{value:"quarterly",label:"Quarterly"}]}/>
+        <div><label className="block text-sm font-medium text-slate-600 mb-1.5">Contract Length</label>
+          <div className="grid grid-cols-3 gap-2">{[{v:6,l:"6 Months"},{v:12,l:"12 Months"},{v:24,l:"24 Months"}].map(o=><button key={o.v} onClick={()=>onChange({...recurring,contractMonths:o.v})} className={cn("px-3 py-3 rounded-xl text-sm font-medium border-2",recurring.contractMonths===o.v?"text-white border-transparent":"border-slate-200 bg-white text-slate-600")} style={recurring.contractMonths===o.v?{backgroundColor:BRAND.dark}:{}}>{o.l}</button>)}</div>
+        </div>
+        <Input label="Start Date" type="date" value={recurring.startDate||""} onChange={v=>onChange({...recurring,startDate:v})} min={new Date().toISOString().split("T")[0]}/>
+        {recurring.startDate && recurring.contractMonths && <div className="bg-sky-50 rounded-xl p-4">
+          <p className="text-sm font-medium" style={{color:BRAND.dark}}>Contract Summary</p>
+          <p className="text-sm text-slate-600 mt-1">Start: {new Date(recurring.startDate+"T00:00").toLocaleDateString("en-US",{month:"long",day:"numeric",year:"numeric"})}</p>
+          <p className="text-sm text-slate-600">End: {new Date(new Date(recurring.startDate+"T00:00").setMonth(new Date(recurring.startDate+"T00:00").getMonth()+recurring.contractMonths)).toLocaleDateString("en-US",{month:"long",day:"numeric",year:"numeric"})}</p>
+          <p className="text-sm text-slate-600">Frequency: {recurring.frequency}</p>
+          <p className="text-sm text-slate-600">Duration: {recurring.contractMonths} months</p>
+        </div>}
+      </div>}
+    </div></div>
+    <div className="px-4 py-4 bg-white border-t border-slate-100"><div className="max-w-lg mx-auto"><Btn onClick={onNext} size="lg" className="w-full">Next: Preview Quote →</Btn></div></div>
+  </div>
+);
+
+// ============================================================
+// QUOTE REVIEW
+// ============================================================
+const ReviewScreen = ({ company, customer, lineItems, subtotal, discountDetails, total, quoteNumber, quoteType, recurring, svcNotes, onNext, onBack }) => (
+  <div className="flex flex-col h-full bg-slate-50">
+    <Header title="Quote Preview" onBack={onBack}/><Progress current="review" steps={STEPS}/>
+    <div className="flex-1 px-4 py-4 overflow-y-auto"><div className="max-w-lg mx-auto bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+      <div className="text-white px-6 py-6 text-center" style={{background:`linear-gradient(135deg, ${BRAND.darker}, ${BRAND.dark})`}}>
+        <Logo size={140}/><p className="text-sky-200 text-sm mt-2">{quoteType==="commercial"?"Commercial":"Residential"} Quote</p>
+      </div>
+      <div className="px-6 py-5 border-b border-slate-100 bg-slate-50 flex justify-between items-start">
+        <div><p className="text-xs text-slate-400 uppercase tracking-wider">Quote For</p><p className="font-semibold text-slate-800 mt-1">{customer.name}</p>{customer.address&&<p className="text-sm text-slate-500">{customer.address}</p>}<p className="text-sm text-slate-500">{customer.email}</p><p className="text-sm text-slate-500">{customer.phone}</p></div>
+        <div className="text-right"><p className="text-xs text-slate-400 uppercase tracking-wider">Quote #</p><p className="font-mono font-semibold text-slate-700 mt-1 text-sm">{quoteNumber}</p><p className="text-sm text-slate-500 mt-1">{new Date().toLocaleDateString("en-US",{year:"numeric",month:"long",day:"numeric"})}</p></div>
+      </div>
+      <div className="px-6 py-5">
+        <h3 className="text-xs text-slate-400 uppercase tracking-wider mb-3">Services</h3>
+        {lineItems.map(item => <div key={item.serviceId} className="flex justify-between py-3 border-b border-slate-100 last:border-0"><div><p className="font-medium text-slate-800">{item.serviceName}</p><p className="text-sm text-slate-500">{item.summary}</p></div><span className="font-semibold text-slate-800 tabular-nums whitespace-nowrap ml-4">{fmt(item.price)}</span></div>)}
+      </div>
+      {svcNotes && Object.entries(svcNotes).filter(([,v])=>v).length > 0 && (
+        <div className="px-6 py-4 border-t border-slate-100 bg-amber-50">
+          <h3 className="text-xs text-amber-700 uppercase tracking-wider font-semibold mb-2">📝 Internal Notes</h3>
+          {Object.entries(svcNotes).filter(([,v])=>v).map(([svcId, note]) => (
+            <p key={svcId} className="text-sm text-slate-700 mb-1"><span className="font-medium">{SERVICE_META[svcId]?.name}:</span> {note}</p>
+          ))}
+        </div>
+      )}
+      {recurring.isRecurring && <div className="px-6 py-4 border-t border-slate-100 bg-purple-50">
+        <h3 className="text-xs text-purple-600 uppercase tracking-wider font-semibold mb-2">🔄 Recurring Service Contract</h3>
+        <p className="text-sm text-slate-700">Frequency: <strong className="capitalize">{recurring.frequency}</strong></p>
+        <p className="text-sm text-slate-700">Duration: <strong>{recurring.contractMonths} months</strong></p>
+        {recurring.startDate && <p className="text-sm text-slate-700">Start: <strong>{new Date(recurring.startDate+"T00:00").toLocaleDateString("en-US",{month:"long",day:"numeric",year:"numeric"})}</strong></p>}
+        <p className="text-sm text-slate-700 mt-1">Price per visit: <strong>{fmt(total)}</strong></p>
+      </div>}
+      <div className="px-6 py-4 bg-slate-50 border-t border-slate-200">
+        <PriceRow label="Subtotal" amount={subtotal}/>{discountDetails.map((d,i)=><PriceRow key={i} label={d.name} amount={d.amount} discount/>)}
+        <div className="border-t border-slate-300 mt-2 pt-2"><PriceRow label={recurring.isRecurring?"Per Visit Total":"Total Due"} amount={total} large/></div>
+      </div>
+      <div className="px-6 py-4 text-center text-sm text-slate-400"><p>This quote is valid for 30 days.</p><p className="mt-1">Thank you for choosing {company.name}!</p></div>
+    </div></div>
+    <div className="px-4 py-4 bg-white border-t border-slate-100"><div className="max-w-lg mx-auto"><Btn onClick={onNext} size="lg" className="w-full" v="success">Send This Quote →</Btn></div></div>
+  </div>
+);
+
+// ============================================================
+// SEND QUOTE
+// ============================================================
+const SendScreen = ({ customer, total, quoteNumber, onSend, onBack }) => {
+  const [method, setMethod] = useState("both");
+  const [note, setNote] = useState("");
+  const [ccSelf, setCcSelf] = useState(true);
+  return (
+    <div className="flex flex-col h-full bg-slate-50">
+      <Header title="Send Quote" onBack={onBack}/><Progress current="send" steps={STEPS}/>
+      <div className="flex-1 px-4 py-6 overflow-y-auto"><div className="max-w-lg mx-auto">
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 mb-4 text-center"><p className="text-slate-500 text-sm">Quote {quoteNumber}</p><p className="text-3xl font-bold text-slate-800 mt-1">{fmt(total)}</p><p className="text-slate-600 mt-1">for {customer.name}</p></div>
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 mb-4">
+          <h3 className="font-semibold text-slate-500 text-sm uppercase tracking-wider mb-4">Delivery Method</h3>
+          {[{v:"email",l:"Email Only",d:customer.email},{v:"sms",l:"Text Message",d:customer.phone},{v:"both",l:"Both Email & Text",d:`${customer.email} & ${customer.phone}`}].map(o=>(
+            <button key={o.v} onClick={()=>setMethod(o.v)} className={cn("w-full flex items-center gap-3 p-4 rounded-xl mb-2 border-2 text-left",method===o.v?"bg-sky-50":"border-slate-200 bg-white")} style={method===o.v?{borderColor:BRAND.dark}:{}}>
+              <div className={cn("w-6 h-6 rounded-full border-2 flex items-center justify-center flex-shrink-0")} style={method===o.v?{borderColor:BRAND.dark,backgroundColor:BRAND.dark}:{borderColor:"#cbd5e1"}}>{method===o.v&&<div className="w-2.5 h-2.5 bg-white rounded-full"/>}</div>
+              <div><p className={cn("font-medium",method===o.v?"":"text-slate-700")} style={method===o.v?{color:BRAND.dark}:{}}>{o.l}</p><p className="text-sm text-slate-500">{o.d}</p></div>
+            </button>
+          ))}
+        </div>
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 mb-4"><Toggle label="CC a copy to company email" checked={ccSelf} onChange={setCcSelf}/></div>
+        <div className="bg-white rounded-2xl border border-slate-200 p-5"><Input label="Personal Note (optional)" value={note} onChange={setNote} placeholder="Thanks for your time today! We can schedule as early as next week..." rows={3}/></div>
+      </div></div>
+      <div className="px-4 py-4 bg-white border-t border-slate-100"><div className="max-w-lg mx-auto"><Btn onClick={() => onSend({method,note,ccSelf})} size="lg" className="w-full" v="success">Send Quote Now</Btn></div></div>
+    </div>
+  );
+};
+
+// ============================================================
+// SCHEDULE JOB
+// ============================================================
+const ScheduleScreen = ({ customer, quoteNumber, scheduledJobs, onSchedule, onSkip, onBack }) => {
+  const [date, setDate] = useState("");
+  const [time, setTime] = useState("09:00");
+  const [duration, setDuration] = useState("2");
+  const [calNotes, setCalNotes] = useState("");
+
+  // Build a 7-day lookahead from the selected date (or today)
+  const baseDate = date ? new Date(date + "T00:00") : new Date();
+  const weekDays = useMemo(() => {
+    const days = [];
+    const start = new Date(baseDate);
+    start.setDate(start.getDate() - start.getDay()); // Start from Sunday
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(start);
+      d.setDate(d.getDate() + i);
+      const dateStr = d.toISOString().split("T")[0];
+      const jobs = scheduledJobs.filter(j => j.scheduledDate === dateStr);
+      days.push({ date: d, dateStr, dayName: d.toLocaleDateString("en-US",{weekday:"short"}), dayNum: d.getDate(), jobs, isToday: dateStr === new Date().toISOString().split("T")[0], isSelected: dateStr === date });
+    }
+    return days;
+  }, [date, scheduledJobs]);
+
+  const selectedDayJobs = scheduledJobs.filter(j => j.scheduledDate === date);
+
+  return (
+    <div className="flex flex-col h-full bg-slate-50">
+      <Header title="Schedule Job" onBack={onBack}/>
+      <div className="flex-1 px-4 py-6 overflow-y-auto"><div className="max-w-lg mx-auto">
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 mb-4 text-center">
+          <div className="w-16 h-16 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-3"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#059669" strokeWidth="3" strokeLinecap="round"><path d="M20 6L9 17l-5-5"/></svg></div>
+          <h2 className="text-xl font-bold text-slate-800">Quote Sent!</h2>
+          <p className="text-slate-500 text-sm mt-1">Would you like to schedule this job?</p>
+        </div>
+
+        {/* Mini week calendar */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 mb-4">
+          <h3 className="font-semibold text-slate-700 mb-3 text-sm">📅 Week at a Glance</h3>
+          <div className="grid grid-cols-7 gap-1">
+            {weekDays.map(day => (
+              <button key={day.dateStr} onClick={() => setDate(day.dateStr)} className={cn("flex flex-col items-center py-2 rounded-xl transition-all text-center", day.isSelected ? "text-white" : day.isToday ? "bg-sky-50" : "hover:bg-slate-50")} style={day.isSelected ? {backgroundColor: BRAND.dark} : {}}>
+                <span className={cn("text-xs font-medium", day.isSelected ? "text-sky-200" : "text-slate-400")}>{day.dayName}</span>
+                <span className={cn("text-lg font-bold mt-0.5", day.isSelected ? "text-white" : day.isToday ? "" : "text-slate-700")} style={day.isToday && !day.isSelected ? {color: BRAND.dark} : {}}>{day.dayNum}</span>
+                {day.jobs.length > 0 && <div className="flex gap-0.5 mt-1">{day.jobs.slice(0,3).map((_,i) => <div key={i} className={cn("w-1.5 h-1.5 rounded-full", day.isSelected ? "bg-sky-200" : "bg-emerald-400")}/>)}</div>}
+              </button>
+            ))}
+          </div>
+          {date && selectedDayJobs.length > 0 && (
+            <div className="mt-3 pt-3 border-t border-slate-100">
+              <p className="text-xs font-medium text-slate-500 mb-2">Scheduled on this day:</p>
+              {selectedDayJobs.map(j => (
+                <div key={j.id} className="flex items-center gap-2 text-sm py-1.5">
+                  <div className="w-2 h-2 rounded-full bg-emerald-400 flex-shrink-0"/>
+                  <span className="font-medium text-slate-700">{j.scheduledTime || "TBD"}</span>
+                  <span className="text-slate-500">— {j.customer.name}</span>
+                  <span className="text-slate-400 text-xs ml-auto">{j.scheduledDuration || "2"}h</span>
+                </div>
+              ))}
+            </div>
+          )}
+          {date && selectedDayJobs.length === 0 && <p className="mt-3 pt-3 border-t border-slate-100 text-sm text-emerald-600 text-center">No jobs scheduled — this day is open</p>}
+          <div className="mt-3 text-xs text-slate-400 text-center">In production: shows full Google Calendar availability</div>
+        </div>
+
+        <div className="bg-white rounded-2xl border border-slate-200 p-5">
+          <h3 className="font-semibold text-slate-700 mb-4">Schedule for {customer.name}</h3>
+          <Input label="Date" type="date" value={date} onChange={setDate}/>
+          <Input label="Start Time" type="time" value={time} onChange={setTime}/>
+          <div className="mb-4"><label className="block text-sm font-medium text-slate-600 mb-1.5">Estimated Duration</label>
+            <div className="grid grid-cols-4 gap-2">{["1","1.5","2","3"].map(d=><button key={d} onClick={()=>setDuration(d)} className={cn("px-3 py-2.5 rounded-xl text-sm font-medium border-2",duration===d?"text-white border-transparent":"border-slate-200 bg-white text-slate-600")} style={duration===d?{backgroundColor:BRAND.dark}:{}}>{d}h</button>)}</div>
+          </div>
+          <Input label="Calendar Notes (optional)" value={calNotes} onChange={setCalNotes} placeholder="Bring extension ladder, park on street..." rows={2}/>
+        </div>
+      </div></div>
+      <div className="px-4 py-4 bg-white border-t border-slate-100"><div className="max-w-lg mx-auto flex gap-3">
+        <Btn onClick={onSkip} v="ghost" className="flex-1">Skip</Btn>
+        <Btn onClick={() => onSchedule({date,time,duration,calNotes})} disabled={!date} v="success" className="flex-1">Schedule Job</Btn>
+      </div></div>
+    </div>
+  );
+};
+
+// ============================================================
+// APP LOGIN
+// ============================================================
+const LoginScreen = ({ storedPassword, storedPin, onSuccess, onResetPassword }) => {
+  const [pw, setPw] = useState("");
+  const [error, setError] = useState("");
+  const [attempts, setAttempts] = useState(0);
+  const [locked, setLocked] = useState(false);
+  // Forgot password flow: step null=login, "pin"=enter admin PIN, "reset"=set new password
+  const [forgotStep, setForgotStep] = useState(null);
+  const [resetPin, setResetPin] = useState("");
+  const [pinError, setPinError] = useState("");
+  const [pinAttempts, setPinAttempts] = useState(0);
+  const [pinLocked, setPinLocked] = useState(false);
+  const [newPw, setNewPw] = useState("");
+  const [confirmPw, setConfirmPw] = useState("");
+  const [resetError, setResetError] = useState("");
+  const [resetDone, setResetDone] = useState(false);
+
+  const handleSubmit = (e) => {
+    if (e) e.preventDefault();
+    if (locked) return;
+    if (pw === storedPassword) {
+      onSuccess();
+    } else {
+      const na = attempts + 1;
+      setAttempts(na);
+      setPw("");
+      if (na >= 5) {
+        setLocked(true);
+        setError("Too many attempts. Wait 60 seconds.");
+        setTimeout(() => { setLocked(false); setAttempts(0); setError(""); }, 60000);
+      } else {
+        setError(`Incorrect password. ${5 - na} attempts remaining.`);
+      }
+    }
+  };
+
+  const handlePinDigit = d => {
+    if (pinLocked) return;
+    const np = resetPin + d;
+    setResetPin(np);
+    setPinError("");
+    if (np.length === 4) {
+      setTimeout(() => {
+        if (np === storedPin) {
+          setForgotStep("reset");
+          setResetPin("");
+        } else {
+          const na = pinAttempts + 1;
+          setPinAttempts(na);
+          setResetPin("");
+          if (na >= 3) {
+            setPinLocked(true);
+            setPinError("Too many attempts. Wait 60s.");
+            setTimeout(() => { setPinLocked(false); setPinAttempts(0); setPinError(""); }, 60000);
+          } else {
+            setPinError(`Incorrect PIN. ${3 - na} left.`);
+          }
+        }
+      }, 150);
+    }
+  };
+
+  const handleResetPassword = (e) => {
+    if (e) e.preventDefault();
+    if (newPw.length < 4) { setResetError("Password must be at least 4 characters."); return; }
+    if (newPw !== confirmPw) { setResetError("Passwords don't match."); return; }
+    onResetPassword(newPw);
+    setResetDone(true);
+    setTimeout(() => {
+      setResetDone(false);
+      setForgotStep(null);
+      setNewPw("");
+      setConfirmPw("");
+      setResetError("");
+      setPw("");
+      setError("");
+    }, 2000);
+  };
+
+  // --- Forgot password: Enter Admin PIN ---
+  if (forgotStep === "pin") return (
+    <div className="flex flex-col h-full items-center justify-center px-6" style={{background:`linear-gradient(135deg, ${BRAND.darker}, ${BRAND.dark})`}}>
+      <div className="w-full max-w-sm">
+        <div className="bg-white rounded-2xl p-6 shadow-xl">
+          <div className="w-14 h-14 bg-sky-100 rounded-full flex items-center justify-center mx-auto mb-4">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={BRAND.dark} strokeWidth="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
+          </div>
+          <h2 className="text-lg font-bold text-slate-800 text-center mb-1">Verify Admin PIN</h2>
+          <p className="text-sm text-slate-500 text-center mb-5">Enter 4-digit admin PIN to reset password</p>
+          <div className="flex gap-3 justify-center mb-5">{[0,1,2,3].map(i=><div key={i} className={cn("w-12 h-12 rounded-xl border-2 flex items-center justify-center",i<resetPin.length?"text-white":"border-slate-300 bg-white")} style={i<resetPin.length?{backgroundColor:BRAND.dark,borderColor:BRAND.dark}:{}}>{i<resetPin.length&&<div className="w-3.5 h-3.5 bg-white rounded-full"/>}</div>)}</div>
+          {pinError && <p className="text-red-500 text-sm text-center mb-3">{pinError}</p>}
+          <div className="grid grid-cols-3 gap-2 max-w-xs mx-auto">{[1,2,3,4,5,6,7,8,9,null,0,"del"].map((d,i)=>d===null?<div key={i}/>:<button key={i} onClick={()=>d==="del"?setResetPin(p=>p.slice(0,-1)):handlePinDigit(String(d))} disabled={pinLocked} className={cn("w-full h-14 rounded-xl text-lg font-semibold",d==="del"?"bg-slate-100 text-slate-600 hover:bg-slate-200":"bg-white border border-slate-200 text-slate-800 hover:bg-slate-50","disabled:opacity-40")}>{d==="del"?"⌫":d}</button>)}</div>
+          <button onClick={()=>{setForgotStep(null);setResetPin("");setPinError("");}} className="w-full mt-5 text-sm text-slate-500 hover:text-slate-700">Back to Sign In</button>
+        </div>
+      </div>
+    </div>
+  );
+
+  // --- Forgot password: Set new password ---
+  if (forgotStep === "reset") return (
+    <div className="flex flex-col h-full items-center justify-center px-6" style={{background:`linear-gradient(135deg, ${BRAND.darker}, ${BRAND.dark})`}}>
+      <div className="w-full max-w-sm">
+        <div className="bg-white rounded-2xl p-6 shadow-xl">
+          {resetDone ? (
+            <div className="text-center py-6">
+              <div className="w-16 h-16 rounded-full bg-green-100 flex items-center justify-center mx-auto mb-4"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#16a34a" strokeWidth="2.5"><path d="M20 6L9 17l-5-5"/></svg></div>
+              <h2 className="text-xl font-bold text-slate-800 mb-2">Password Reset!</h2>
+              <p className="text-slate-500 text-sm">Returning to sign in...</p>
+            </div>
+          ) : (
+            <form onSubmit={handleResetPassword}>
+              <h2 className="text-lg font-bold text-slate-800 text-center mb-1">Set New Password</h2>
+              <p className="text-sm text-slate-500 text-center mb-5">Create a new login password</p>
+              <div className="space-y-3 mb-4">
+                <input type="password" value={newPw} onChange={e=>{setNewPw(e.target.value);setResetError("");}} placeholder="New password" autoFocus className="w-full px-4 py-3.5 rounded-xl border-2 border-slate-200 focus:border-sky-500 text-base outline-none text-center tracking-widest"/>
+                <input type="password" value={confirmPw} onChange={e=>{setConfirmPw(e.target.value);setResetError("");}} placeholder="Confirm password" className="w-full px-4 py-3.5 rounded-xl border-2 border-slate-200 focus:border-sky-500 text-base outline-none text-center tracking-widest"/>
+              </div>
+              {resetError && <p className="text-red-500 text-sm text-center mb-3">{resetError}</p>}
+              <Btn onClick={handleResetPassword} disabled={!newPw || !confirmPw} size="lg" className="w-full">Reset Password</Btn>
+              <button type="button" onClick={()=>{setForgotStep(null);setNewPw("");setConfirmPw("");setResetError("");}} className="w-full mt-4 text-sm text-slate-500 hover:text-slate-700">Cancel</button>
+            </form>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="flex flex-col h-full items-center justify-center px-6" style={{background:`linear-gradient(135deg, ${BRAND.darker}, ${BRAND.dark})`}}>
+      <div className="w-full max-w-sm">
+        <div className="text-center mb-8">
+          <Logo size={180} />
+          <p className="text-sky-200 text-sm mt-3">Professional Quoting Tool</p>
+        </div>
+        <form onSubmit={handleSubmit} className="bg-white rounded-2xl p-6 shadow-xl">
+          <h2 className="text-lg font-bold text-slate-800 text-center mb-1">Welcome Back</h2>
+          <p className="text-sm text-slate-500 text-center mb-5">Enter password to continue</p>
+          <div className="mb-4">
+            <input
+              type="password" value={pw} onChange={e => { setPw(e.target.value); setError(""); }}
+              placeholder="Password" autoFocus disabled={locked}
+              className={cn("w-full px-4 py-3.5 rounded-xl border-2 text-base outline-none text-center tracking-widest", error ? "border-red-300 focus:border-red-500" : "border-slate-200 focus:border-sky-500", locked && "opacity-50")}
+            />
+          </div>
+          {error && <p className="text-red-500 text-sm text-center mb-3">{error}</p>}
+          <Btn onClick={handleSubmit} disabled={!pw || locked} size="lg" className="w-full">Sign In</Btn>
+          <button type="button" onClick={()=>setForgotStep("pin")} className="w-full mt-4 text-sm text-slate-400 hover:text-slate-600">Forgot password?</button>
+        </form>
+        {storedPassword === DEFAULT_APP_PASSWORD && <p className="text-sky-300/50 text-xs text-center mt-6">Default password: allclear</p>}
+      </div>
+    </div>
+  );
+};
+
+// ============================================================
+// ADMIN SCREENS
+// ============================================================
+const PinEntry = ({ storedPin, onSuccess, onBack }) => {
+  const [pin, setPin] = useState(""); const [error, setError] = useState(""); const [attempts, setAttempts] = useState(0); const [locked, setLocked] = useState(false);
+  const handleDigit = d => { if(locked) return; const np=pin+d; setPin(np); setError(""); if(np.length===4) setTimeout(()=>{if(np===storedPin){onSuccess();}else{const na=attempts+1;setAttempts(na);setPin("");if(na>=3){setLocked(true);setError("Too many attempts. Wait 60s.");setTimeout(()=>{setLocked(false);setAttempts(0);setError("");},60000);}else setError(`Incorrect. ${3-na} left.`);}},150); };
+  return (
+    <div className="flex flex-col h-full bg-slate-50"><Header title="Admin Access" onBack={onBack}/>
+      <div className="flex-1 flex flex-col items-center justify-center px-4">
+        <div className="w-16 h-16 bg-sky-100 rounded-full flex items-center justify-center mx-auto mb-4"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke={BRAND.dark} strokeWidth="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg></div>
+        <h2 className="text-xl font-bold text-slate-800 mb-1">Enter Admin PIN</h2><p className="text-slate-500 text-sm mb-6">4-digit PIN required</p>
+        <div className="flex gap-3 mb-6">{[0,1,2,3].map(i=><div key={i} className={cn("w-14 h-14 rounded-xl border-2 flex items-center justify-center",i<pin.length?"text-white":"border-slate-300 bg-white")} style={i<pin.length?{backgroundColor:BRAND.dark,borderColor:BRAND.dark}:{}}>{i<pin.length&&<div className="w-4 h-4 bg-white rounded-full"/>}</div>)}</div>
+        {error && <p className="text-red-500 text-sm mb-4">{error}</p>}
+        <div className="grid grid-cols-3 gap-3 max-w-xs">{[1,2,3,4,5,6,7,8,9,null,0,"del"].map((d,i)=>d===null?<div key={i}/>:<button key={i} onClick={()=>d==="del"?setPin(p=>p.slice(0,-1)):handleDigit(String(d))} disabled={locked} className={cn("w-20 h-16 rounded-xl text-xl font-semibold",d==="del"?"bg-slate-100 text-slate-600 hover:bg-slate-200":"bg-white border border-slate-200 text-slate-800 hover:bg-slate-50","disabled:opacity-40")}>{d==="del"?"⌫":d}</button>)}</div>
+      </div>
+    </div>
+  );
+};
+
+const AdminDash = ({ onNav, onBack, onLogout, stats }) => (
+  <div className="flex flex-col h-full bg-slate-50"><Header title="Admin Settings" onBack={onBack}/>
+    <div className="flex-1 px-4 py-6 overflow-y-auto"><div className="max-w-lg mx-auto space-y-3">
+      {stats && (
+        <div className="grid grid-cols-4 gap-2 mb-2">
+          <div className="bg-white rounded-xl border border-slate-200 p-3 text-center"><p className="text-lg font-bold" style={{color:BRAND.dark}}>{stats.totalQuotes}</p><p className="text-xs text-slate-500">Quotes</p></div>
+          <div className="bg-white rounded-xl border border-slate-200 p-3 text-center"><p className="text-lg font-bold" style={{color:BRAND.dark}}>{stats.totalCustomers}</p><p className="text-xs text-slate-500">Customers</p></div>
+          <div className="bg-white rounded-xl border border-slate-200 p-3 text-center"><p className="text-lg font-bold" style={{color:BRAND.dark}}>{stats.activeContracts}</p><p className="text-xs text-slate-500">Contracts</p></div>
+          <div className="bg-white rounded-xl border border-slate-200 p-3 text-center"><p className="text-lg font-bold" style={{color:BRAND.dark}}>{fmt(stats.totalRevenue)}</p><p className="text-xs text-slate-500">Revenue</p></div>
+        </div>
+      )}
+      {[{k:"res-pricing",i:"🏠",t:"Residential Pricing",d:"Edit residential service rates and multipliers"},
+        {k:"com-pricing",i:"🏢",t:"Commercial Pricing",d:"Edit commercial service rates and multipliers"},
+        {k:"res-discounts",i:"🏷️",t:"Residential Discounts",d:"Manage residential bundle and promo discounts"},
+        {k:"com-discounts",i:"💼",t:"Commercial Discounts",d:"Manage commercial bundle and promo discounts"},
+        {k:"company",i:"📋",t:"Company Information",d:"Update company name, contact, and branding"},
+        {k:"pin",i:"🔐",t:"Change Admin PIN",d:"Update the admin access PIN"},
+        {k:"password",i:"🔑",t:"Change App Password",d:"Update the login password for all users"}
+      ].map(item=><button key={item.k} onClick={()=>onNav(item.k)} className="w-full bg-white rounded-2xl border border-slate-200 p-5 flex items-center gap-4 text-left hover:border-sky-300 transition-colors">
+        <div className="w-12 h-12 rounded-xl bg-slate-100 flex items-center justify-center text-2xl flex-shrink-0">{item.i}</div>
+        <div className="flex-1"><p className="font-semibold text-slate-800">{item.t}</p><p className="text-sm text-slate-500">{item.d}</p></div>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-slate-400"><path d="M9 18l6-6-6-6"/></svg>
+      </button>)}
+      <div className="pt-4 border-t border-slate-200 mt-4">
+        <button onClick={onLogout} className="w-full bg-red-50 rounded-2xl border border-red-200 p-5 flex items-center gap-4 text-left hover:border-red-400 transition-colors">
+          <div className="w-12 h-12 rounded-xl bg-red-100 flex items-center justify-center text-2xl flex-shrink-0">🚪</div>
+          <div className="flex-1"><p className="font-semibold text-red-700">Log Out</p><p className="text-sm text-red-500">Sign out and return to the login screen</p></div>
+        </button>
+      </div>
+    </div></div>
+  </div>
+);
+
+const PricingEditor = ({ title, pricing, meta, onUpdate, onBack }) => {
+  const [editing, setEditing] = useState(null); const [draft, setDraft] = useState({});
+  const startEdit = id => { setEditing(id); setDraft({...pricing[id]}); };
+  const save = () => { if(!editing) return; onUpdate(editing, Object.fromEntries(Object.entries(draft).map(([k,v])=>[k,Number(v)]))); setEditing(null); };
+  return (
+    <div className="flex flex-col h-full bg-slate-50"><Header title={title} onBack={onBack}/>
+      <div className="flex-1 px-4 py-4 overflow-y-auto"><div className="max-w-lg mx-auto space-y-3">
+        {Object.keys(pricing).map(svcId => { const svc=meta[svcId]; const pr=pricing[svcId]; return (
+          <div key={svcId} className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+            <div className="px-5 py-4 flex items-center justify-between"><div className="flex items-center gap-3"><span className="text-xl">{svc.icon}</span><span className="font-semibold text-slate-800">{svc.name}</span></div><Btn onClick={()=>startEdit(svcId)} v="secondary" size="sm">Edit</Btn></div>
+            <div className="px-5 pb-4 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">{Object.entries(pr).map(([k,v])=><React.Fragment key={k}><span className="text-slate-500">{PRICING_LABELS[svcId]?.[k]||k}</span><span className="text-right font-medium text-slate-700">{(k.includes("Mult")||k.includes("mult"))?`${v}x`:fmt(v)}</span></React.Fragment>)}</div>
+          </div>
+        );})}
+      </div></div>
+      {editing && <div className="fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center z-50 p-4"><div className="bg-white rounded-2xl w-full max-w-md max-h-[80vh] overflow-y-auto">
+        <div className="px-5 py-4 border-b border-slate-100 flex justify-between items-center sticky top-0 bg-white rounded-t-2xl"><h3 className="font-bold text-lg text-slate-800">Edit {meta[editing]?.name}</h3><button onClick={()=>setEditing(null)} className="text-slate-400 hover:text-slate-600 text-xl">✕</button></div>
+        <div className="px-5 py-4 space-y-3">{Object.entries(draft).map(([k,v])=><div key={k}><label className="block text-sm font-medium text-slate-600 mb-1">{PRICING_LABELS[editing]?.[k]||k} {(k.includes("Mult")||k.includes("mult"))?"(multiplier)":"($)"}</label><input type="number" value={v??""} onChange={e=>setDraft({...draft,[k]:e.target.value})} className="w-full px-3 py-2.5 rounded-xl border-2 border-slate-200 focus:border-sky-500 outline-none" step="0.01" min="0"/></div>)}</div>
+        <div className="px-5 py-4 border-t border-slate-100 flex gap-3"><Btn onClick={()=>setEditing(null)} v="secondary" className="flex-1">Cancel</Btn><Btn onClick={save} className="flex-1">Save</Btn></div>
+      </div></div>}
+    </div>
+  );
+};
+
+const DiscountEditor = ({ title, discounts, onUpdate, onBack }) => (
+  <div className="flex flex-col h-full bg-slate-50"><Header title={title} onBack={onBack}/>
+    <div className="flex-1 px-4 py-4 overflow-y-auto"><div className="max-w-lg mx-auto space-y-3">
+      {Object.values(discounts).map(d=><div key={d.id} className="bg-white rounded-2xl border border-slate-200 p-5">
+        <div className="flex items-center justify-between mb-3"><h4 className="font-semibold text-slate-800">{d.name}</h4><Toggle label="" checked={d.active} onChange={v=>onUpdate(d.id,{...d,active:v})}/></div>
+        <div className="flex items-center gap-3"><label className="text-sm text-slate-500">Discount:</label><input type="number" value={d.percentage} onChange={e=>onUpdate(d.id,{...d,percentage:Number(e.target.value)})} className="w-20 px-3 py-2 rounded-lg border border-slate-200 text-right" min="0" max="100"/><span className="text-slate-600 font-medium">%</span></div>
+        {d.type==="bundle"&&<p className="text-sm text-slate-500 mt-2">Requires {d.requiredCount}+ services</p>}
+      </div>)}
+    </div></div>
+  </div>
+);
+
+const CompanyEditor = ({ company, onUpdate, onBack }) => {
+  const [d, setD] = useState(company);
+  return (
+    <div className="flex flex-col h-full bg-slate-50"><Header title="Company Information" onBack={onBack}/>
+      <div className="flex-1 px-4 py-4 overflow-y-auto"><div className="max-w-lg mx-auto">
+        <Input label="Company Name" value={d.name} onChange={v=>setD({...d,name:v})}/><Input label="Email" value={d.email} onChange={v=>setD({...d,email:v})} type="email"/><Input label="Phone" value={d.phone} onChange={v=>setD({...d,phone:v})} type="tel"/><Input label="Website" value={d.website} onChange={v=>setD({...d,website:v})}/><Input label="Address" value={d.address} onChange={v=>setD({...d,address:v})}/>
+      </div></div>
+      <div className="px-4 py-4 bg-white border-t border-slate-100"><div className="max-w-lg mx-auto"><Btn onClick={()=>{onUpdate(d);onBack();}} size="lg" className="w-full" v="success">Save Company Info</Btn></div></div>
+    </div>
+  );
+};
+
+const ChangePin = ({ currentPin, onUpdate, onBack }) => {
+  const [step,setStep]=useState("verify"); const [pin,setPin]=useState(""); const [newPin,setNewPin]=useState(""); const [error,setError]=useState("");
+  const handleDigit = d => {
+    if(step==="verify"){const u=pin+d;setPin(u);if(u.length===4)setTimeout(()=>{if(u===currentPin){setStep("new");setPin("");setError("");}else{setPin("");setError("Incorrect PIN");}},150);}
+    else if(step==="new"){const u=newPin+d;setNewPin(u);if(u.length===4)setTimeout(()=>{setStep("confirm");setPin("");},150);}
+    else{const u=pin+d;setPin(u);if(u.length===4)setTimeout(()=>{if(u===newPin){onUpdate(newPin);onBack();}else{setPin("");setError("PINs don't match");setStep("new");setNewPin("");}},150);}
+  };
+  const del = () => { if(step==="new") setNewPin(p=>p.slice(0,-1)); else setPin(p=>p.slice(0,-1)); };
+  const val = step==="new"?newPin:pin;
+  return (
+    <div className="flex flex-col h-full bg-slate-50"><Header title="Change PIN" onBack={onBack}/>
+      <div className="flex-1 flex flex-col items-center justify-center px-4">
+        <h2 className="text-lg font-bold text-slate-800 mb-2">{{verify:"Enter Current PIN",new:"Enter New PIN",confirm:"Confirm New PIN"}[step]}</h2>
+        {error&&<p className="text-red-500 text-sm mb-3">{error}</p>}
+        <div className="flex gap-3 mb-6">{[0,1,2,3].map(i=><div key={i} className={cn("w-14 h-14 rounded-xl border-2 flex items-center justify-center",i<val.length?"text-white":"border-slate-300 bg-white")} style={i<val.length?{backgroundColor:BRAND.dark,borderColor:BRAND.dark}:{}}>{i<val.length&&<div className="w-4 h-4 bg-white rounded-full"/>}</div>)}</div>
+        <div className="grid grid-cols-3 gap-3 max-w-xs">{[1,2,3,4,5,6,7,8,9,null,0,"del"].map((d,i)=>d===null?<div key={i}/>:<button key={i} onClick={()=>d==="del"?del():handleDigit(String(d))} className={cn("w-20 h-16 rounded-xl text-xl font-semibold",d==="del"?"bg-slate-100 text-slate-600":"bg-white border border-slate-200 text-slate-800 hover:bg-slate-50")}>{d==="del"?"⌫":d}</button>)}</div>
+      </div>
+    </div>
+  );
+};
+
+const ChangePassword = ({ currentPassword, onUpdate, onBack }) => {
+  const [current, setCurrent] = useState("");
+  const [newPw, setNewPw] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState(false);
+
+  const handleSave = () => {
+    if (current !== currentPassword) { setError("Current password is incorrect."); return; }
+    if (newPw.length < 4) { setError("New password must be at least 4 characters."); return; }
+    if (newPw !== confirm) { setError("New passwords don't match."); return; }
+    onUpdate(newPw);
+    setSuccess(true);
+    setTimeout(() => onBack(), 1200);
+  };
+
+  return (
+    <div className="flex flex-col h-full bg-slate-50"><Header title="Change App Password" onBack={onBack}/>
+      <div className="flex-1 px-4 py-6 overflow-y-auto"><div className="max-w-lg mx-auto">
+        {success ? (
+          <div className="bg-white rounded-2xl border border-slate-200 p-6 text-center">
+            <div className="w-16 h-16 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-3"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#059669" strokeWidth="3" strokeLinecap="round"><path d="M20 6L9 17l-5-5"/></svg></div>
+            <h3 className="text-lg font-bold text-slate-800">Password Updated</h3>
+            <p className="text-sm text-slate-500 mt-1">All users will need the new password to sign in.</p>
+          </div>
+        ) : (
+          <div className="bg-white rounded-2xl border border-slate-200 p-5">
+            <p className="text-sm text-slate-500 mb-4">This changes the password all users enter to access the app.</p>
+            <Input label="Current Password" value={current} onChange={v => { setCurrent(v); setError(""); }} type="password" placeholder="Enter current password" required />
+            <Input label="New Password" value={newPw} onChange={v => { setNewPw(v); setError(""); }} type="password" placeholder="Enter new password" required />
+            <Input label="Confirm New Password" value={confirm} onChange={v => { setConfirm(v); setError(""); }} type="password" placeholder="Re-enter new password" required />
+            {error && <p className="text-red-500 text-sm mb-3">{error}</p>}
+            <Btn onClick={handleSave} size="lg" className="w-full" v="success">Update Password</Btn>
+          </div>
+        )}
+      </div></div>
+    </div>
+  );
+};
+
+// ============================================================
+// MAIN APP
+// ============================================================
+function App() {
+  // Persisted state
+  const load = (k, def) => {
+    try { const v = localStorage.getItem(k); if (!v) return def; const parsed = JSON.parse(v); return parsed; } catch { return def; }
+  };
+  // Validate V2 nested structure (must have .residential and .commercial); fall back to defaults if stale V1 data
+  const loadNested = (k, def) => { const d = load(k, def); return (d && d.residential && d.commercial) ? d : def; };
+  const [pricing, setPricing] = useState(() => loadNested("acwag_pricing", DEFAULT_PRICING));
+  const [discounts, setDiscounts] = useState(() => loadNested("acwag_discounts", DEFAULT_DISCOUNTS));
+  const [company, setCompany] = useState(() => load("acwag_company", DEFAULT_COMPANY));
+  const [pin, setPin] = useState(() => { try { return localStorage.getItem("acwag_pin")||DEFAULT_PIN; } catch { return DEFAULT_PIN; } });
+  const [appPassword, setAppPassword] = useState(() => { try { return localStorage.getItem("acwag_app_pw")||DEFAULT_APP_PASSWORD; } catch { return DEFAULT_APP_PASSWORD; } });
+  const [loggedIn, setLoggedIn] = useState(false);
+  const [allQuotes, setAllQuotes] = useState(() => load("acwag_quotes", []));
+  const [allContracts, setAllContracts] = useState(() => load("acwag_contracts", []));
+  const [allCustomers, setAllCustomers] = useState(() => load("acwag_customers", []));
+
+  useEffect(() => { localStorage.setItem("acwag_pricing", JSON.stringify(pricing)); }, [pricing]);
+  useEffect(() => { localStorage.setItem("acwag_discounts", JSON.stringify(discounts)); }, [discounts]);
+  useEffect(() => { localStorage.setItem("acwag_company", JSON.stringify(company)); }, [company]);
+  useEffect(() => { localStorage.setItem("acwag_pin", pin); }, [pin]);
+  useEffect(() => { localStorage.setItem("acwag_app_pw", appPassword); }, [appPassword]);
+  useEffect(() => { localStorage.setItem("acwag_quotes", JSON.stringify(allQuotes)); }, [allQuotes]);
+  useEffect(() => { localStorage.setItem("acwag_contracts", JSON.stringify(allContracts)); }, [allContracts]);
+  useEffect(() => { localStorage.setItem("acwag_customers", JSON.stringify(allCustomers)); }, [allCustomers]);
+
+  // Navigation
+  const [tab, setTab] = useState("home");
+  const [screen, setScreen] = useState(null); // null = show tabs, string = full-screen flow
+  const [adminScreen, setAdminScreen] = useState(null);
+  const [adminAuthed, setAdminAuthed] = useState(false);
+
+  // Guard: if admin tab selected while not authed and no full-screen active, redirect to PIN
+  useEffect(() => {
+    if (tab === "admin" && !adminAuthed && !screen) setScreen("adminPin");
+  }, [tab, adminAuthed, screen]);
+
+  // Quote state
+  const [quoteType, setQuoteType] = useState("residential");
+  const [customer, setCustomer] = useState({ name:"", phone:"", email:"", address:"" });
+  const [selectedSvcs, setSelectedSvcs] = useState([]);
+  const [configs, setConfigs] = useState({ windows:{windowCount:0,cleaningType:"exterior",stories:1,screens:false,tracks:false}, gutters:{linearFeet:0,stories:1,condition:"clean"}, solar:{panelCount:0,accessibility:"standard"}, dryer:{ventCount:0,ventType:"standard",lintTrap:false} });
+  const [svcNotes, setSvcNotes] = useState({});
+  const [appliedDiscounts, setAppliedDiscounts] = useState([]);
+  const [manualDiscount, setManualDiscount] = useState({ value:0, type:"percent" });
+  const [recurring, setRecurring] = useState({ isRecurring:false, frequency:"monthly", contractMonths:12, startDate:"" });
+  const [quoteNumber, setQuoteNumber] = useState(genQuoteNum);
+  const [sendDetails, setSendDetails] = useState(null);
+  const [linkedCustomerId, setLinkedCustomerId] = useState(null); // tracks if quote is for an existing customer
+
+  const reset = () => {
+    setCustomer({name:"",phone:"",email:"",address:""}); setSelectedSvcs([]); setConfigs({windows:{windowCount:0,cleaningType:"exterior",stories:1,screens:false,tracks:false},gutters:{linearFeet:0,stories:1,condition:"clean"},solar:{panelCount:0,accessibility:"standard"},dryer:{ventCount:0,ventType:"standard",lintTrap:false}});
+    setSvcNotes({}); setAppliedDiscounts([]); setManualDiscount({value:0,type:"percent"}); setRecurring({isRecurring:false,frequency:"monthly",contractMonths:12,startDate:""}); setQuoteNumber(genQuoteNum()); setSendDetails(null); setLinkedCustomerId(null);
+  };
+
+  // Pricing for current quote type — double fallback to defaults if localStorage data is stale
+  const activePricing = (pricing && pricing[quoteType]) || DEFAULT_PRICING[quoteType];
+  const activeDiscounts = (discounts && discounts[quoteType]) || DEFAULT_DISCOUNTS[quoteType];
+
+  // Calculations
+  const lineItems = useMemo(() => selectedSvcs.map(id => {
+    const pr = activePricing[id]||{}; const cfg = configs[id]||{}; const price = Math.round(calcPrice(id,cfg,pr)*100)/100;
+    let summary = "";
+    if(id==="windows"){const p=[`${cfg.windowCount||0} windows`,cfg.cleaningType==="both"?"both sides":`${cfg.cleaningType} only`];if(cfg.screens)p.push("screens");if(cfg.tracks)p.push("tracks");if(cfg.stories>1)p.push(`${cfg.stories}-story`);summary=p.join(" • ");}
+    else if(id==="gutters") summary=`${cfg.linearFeet||0} linear ft • ${cfg.condition||"clean"}${cfg.stories>1?` • ${cfg.stories}-story`:""}`;
+    else if(id==="solar") summary=`${cfg.panelCount||0} panels • ${cfg.accessibility||"standard"} access`;
+    else if(id==="dryer"){const p=[`${cfg.ventCount||0} vent${(cfg.ventCount||0)!==1?"s":""}`,cfg.ventType||"standard"];if(cfg.lintTrap)p.push("lint trap");summary=p.join(" • ");}
+    return {serviceId:id,serviceName:SERVICE_META[id].name,price,summary,config:cfg};
+  }), [selectedSvcs, configs, activePricing]);
+
+  const subtotal = useMemo(() => lineItems.reduce((s,li)=>s+li.price,0), [lineItems]);
+  const discountDetails = useMemo(() => {
+    const d=[]; appliedDiscounts.forEach(dId=>{const r=activeDiscounts[dId];if(r&&r.active){const ok=r.type==="bundle"?selectedSvcs.length>=r.requiredCount:true;if(ok)d.push({name:r.name,amount:subtotal*r.percentage/100});}});
+    if(manualDiscount.value>0){const a=manualDiscount.type==="percent"?subtotal*manualDiscount.value/100:manualDiscount.value;d.push({name:`Manual (${manualDiscount.type==="percent"?manualDiscount.value+"%":fmt(manualDiscount.value)})`,amount:a});}
+    return d;
+  }, [appliedDiscounts, activeDiscounts, subtotal, manualDiscount, selectedSvcs]);
+  const totalDiscount = useMemo(() => discountDetails.reduce((s,d)=>s+d.amount,0), [discountDetails]);
+  const total = Math.max(0, Math.round((subtotal-totalDiscount)*100)/100);
+
+  // Handlers
+  const startQuote = type => { reset(); setQuoteType(type); setScreen("chooser"); };
+  const handleSelectExisting = (c) => { setCustomer({name:c.name,phone:c.phone,email:c.email,address:c.address||""}); setLinkedCustomerId(c.id); setScreen("customer"); };
+  const handleNewCustomer = () => { setCustomer({name:"",phone:"",email:"",address:""}); setLinkedCustomerId(null); setScreen("customer"); };
+
+  // Save or update customer in list, returns the customer id
+  const saveCustomer = () => {
+    const now = new Date().toISOString();
+    if (linkedCustomerId) {
+      // Update existing customer with any edits made during the quote flow
+      setAllCustomers(prev => prev.map(c => c.id === linkedCustomerId ? { ...c, name: customer.name, phone: customer.phone, email: customer.email, address: customer.address || c.address, type: quoteType, quoteCount: (c.quoteCount||0)+1, lastQuoteDate: now } : c));
+      return linkedCustomerId;
+    } else {
+      // Create new customer
+      const newId = "cust_" + Date.now().toString();
+      const newCust = { id: newId, name: customer.name, phone: customer.phone, email: customer.email, address: customer.address, type: quoteType, quoteCount: 1, lastQuoteDate: now, createdAt: now };
+      setAllCustomers(prev => [newCust, ...prev]);
+      return newId;
+    }
+  };
+
+  const genContractId = () => { const d = new Date(); const p = (n) => String(n).padStart(2,"0"); return `CON-${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${String(Math.floor(Math.random()*999)+1).padStart(3,"0")}`; };
+  const handleSend = details => {
+    setSendDetails(details);
+    // Save/sync customer
+    const custId = saveCustomer();
+    const q = { id:Date.now().toString(), quoteNumber, quoteType, customerId: custId, customer, selectedServices:selectedSvcs, configs, svcNotes, lineItems, subtotal, discountDetails, total, isRecurring:recurring.isRecurring, recurringDetails:recurring.isRecurring?recurring:null, status:"sent", sentVia:details.method, createdAt:new Date().toISOString() };
+    setAllQuotes(prev => [q,...prev].slice(0,100));
+    // If recurring, also save as a contract
+    if (recurring.isRecurring) {
+      const contract = { id: Date.now().toString() + "_c", contractId: genContractId(), quoteNumber, quoteType, customerId: custId, customer, services: selectedSvcs, frequency: recurring.frequency, contractMonths: recurring.contractMonths, startDate: recurring.startDate, perVisitTotal: total, lineItems, createdAt: new Date().toISOString(), status: "active" };
+      setAllContracts(prev => [contract, ...prev].slice(0, 100));
+    }
+    setScreen("schedule");
+  };
+  const handleSchedule = sched => {
+    setAllQuotes(prev => prev.map((q,i) => i===0 ? {...q, status:"scheduled", scheduledDate:sched.date, scheduledTime:sched.time, scheduledDuration:sched.duration, scheduledNotes:sched.calNotes} : q));
+    setScreen("done");
+  };
+
+  // Detail view state
+  const [viewingQuote, setViewingQuote] = useState(null);
+  const [viewingCustomer, setViewingCustomer] = useState(null);
+  const [viewingContract, setViewingContract] = useState(null);
+  const [confirmNewQuote, setConfirmNewQuote] = useState(null); // holds the type for confirmation
+
+  // CRUD handlers
+  const deleteQuote = id => { setAllQuotes(prev => prev.filter(q => q.id !== id)); setViewingQuote(null); setScreen(null); };
+  const deleteCustomer = id => { setAllCustomers(prev => prev.filter(c => c.id !== id)); setViewingCustomer(null); setScreen(null); };
+  const deleteContract = id => { setAllContracts(prev => prev.filter(c => c.id !== id)); setViewingContract(null); setScreen(null); };
+  const editCustomer = (id, data) => { setAllCustomers(prev => prev.map(c => c.id === id ? { ...c, ...data } : c)); setViewingCustomer(prev => prev ? { ...prev, ...data } : prev); };
+  const duplicateQuote = q => { reset(); setQuoteType(q.quoteType); setCustomer({...q.customer}); setLinkedCustomerId(q.customerId||null); setSelectedSvcs([...q.selectedServices]); setConfigs({...q.configs}); if(q.svcNotes) setSvcNotes({...q.svcNotes}); setScreen("services"); setViewingQuote(null); };
+
+  // Draft auto-save
+  const DRAFT_KEY = "acwag_draft";
+  const hasDraft = useMemo(() => { try { return !!localStorage.getItem(DRAFT_KEY); } catch { return false; } }, [screen]);
+  const saveDraft = () => { try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ quoteType, customer, selectedSvcs, configs, svcNotes, appliedDiscounts, manualDiscount, recurring, quoteNumber, linkedCustomerId })); } catch {} };
+  const loadDraft = () => { try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY)); if (!d) return false; setQuoteType(d.quoteType); setCustomer(d.customer); setSelectedSvcs(d.selectedSvcs); setConfigs(d.configs); if(d.svcNotes) setSvcNotes(d.svcNotes); if(d.appliedDiscounts) setAppliedDiscounts(d.appliedDiscounts); if(d.manualDiscount) setManualDiscount(d.manualDiscount); if(d.recurring) setRecurring(d.recurring); if(d.quoteNumber) setQuoteNumber(d.quoteNumber); if(d.linkedCustomerId) setLinkedCustomerId(d.linkedCustomerId); return true; } catch { return false; } };
+  const clearDraft = () => { try { localStorage.removeItem(DRAFT_KEY); } catch {} };
+  // Auto-save draft whenever quote state changes during a quote flow
+  useEffect(() => { if (screen && ["chooser","customerSearch","customer","services","configure","summary","recurring","review","send"].includes(screen)) saveDraft(); }, [screen, customer, selectedSvcs, configs, svcNotes, appliedDiscounts, manualDiscount, recurring]);
+  // Clear draft on successful send
+  const originalHandleSend = handleSend;
+  const wrappedHandleSend = details => { originalHandleSend(details); clearDraft(); };
+
+  // Start quote with confirmation if mid-flow
+  const safeStartQuote = type => {
+    if (screen && ["customer","services","configure","summary","recurring","review","send"].includes(screen)) {
+      setConfirmNewQuote(type);
+    } else {
+      startQuote(type);
+    }
+  };
+
+  // Admin stats
+  const adminStats = useMemo(() => ({
+    totalQuotes: allQuotes.length,
+    totalCustomers: allCustomers.length,
+    activeContracts: allContracts.length,
+    totalRevenue: allQuotes.reduce((s, q) => s + (q.total || 0), 0),
+  }), [allQuotes, allCustomers, allContracts]);
+
+  // ---- LOGIN GATE ----
+  if (!loggedIn) return <LoginScreen storedPassword={appPassword} storedPin={pin} onSuccess={() => setLoggedIn(true)} onResetPassword={pw => setAppPassword(pw)} />;
+
+  // ---- DETAIL VIEWS ----
+  if (screen === "quoteDetail" && viewingQuote) return <QuoteDetail quote={viewingQuote} company={company} onBack={() => { setViewingQuote(null); setScreen(null); }} onDelete={deleteQuote} onDuplicate={() => duplicateQuote(viewingQuote)} />;
+  if (screen === "customerDetail" && viewingCustomer) return <CustomerDetail customer={viewingCustomer} quotes={allQuotes} contracts={allContracts} onBack={() => { setViewingCustomer(null); setScreen(null); }} onEdit={editCustomer} onDelete={deleteCustomer} onViewQuote={q => { setViewingQuote(q); setScreen("quoteDetail"); }} onViewContract={c => { setViewingContract(c); setScreen("contractDetail"); }} />;
+  if (screen === "contractDetail" && viewingContract) return <ContractDetail contract={viewingContract} quote={allQuotes.find(q => q.quoteNumber === viewingContract.quoteNumber)} onBack={() => { setViewingContract(null); setScreen(null); }} onViewQuote={q => { setViewingQuote(q); setScreen("quoteDetail"); }} onDelete={deleteContract} />;
+
+  // ---- FULL-SCREEN FLOWS ----
+  if (screen === "chooser") return <CustomerChooser quoteType={quoteType} onNew={handleNewCustomer} onExisting={()=>setScreen("customerSearch")} onBack={()=>{setScreen(null);clearDraft();}} />;
+  if (screen === "customerSearch") return <CustomerSearch customers={allCustomers} quoteType={quoteType} onSelect={handleSelectExisting} onBack={()=>setScreen("chooser")} />;
+  if (screen === "customer") return <CustomerInfo customer={customer} onChange={setCustomer} onNext={()=>setScreen("services")} onBack={()=>setScreen("chooser")} quoteType={quoteType}/>;
+  if (screen === "services") return <ServiceSelect meta={SERVICE_META} selected={selectedSvcs} onToggle={id=>setSelectedSvcs(p=>p.includes(id)?p.filter(s=>s!==id):[...p,id])} onNext={()=>setScreen("configure")} onBack={()=>setScreen("customer")}/>;
+  if (screen === "configure") return <ConfigureScreen selected={selectedSvcs} meta={SERVICE_META} configs={configs} pricing={activePricing} notes={svcNotes} onCfg={(id,c)=>setConfigs(p=>({...p,[id]:c}))} onNote={(id,n)=>setSvcNotes(p=>({...p,[id]:n}))} onNext={()=>setScreen("summary")} onBack={()=>setScreen("services")} runningTotal={subtotal}/>;
+  if (screen === "summary") return <SummaryScreen lineItems={lineItems} subtotal={subtotal} discountRules={activeDiscounts} appliedDiscounts={appliedDiscounts} onToggleDiscount={id=>setAppliedDiscounts(p=>p.includes(id)?p.filter(d=>d!==id):[...p,id])} manualDiscount={manualDiscount} onManualDiscount={setManualDiscount} total={total} selectedCount={selectedSvcs.length} onNext={()=>setScreen("recurring")} onBack={()=>setScreen("configure")}/>;
+  if (screen === "recurring") return <RecurringScreen recurring={recurring} onChange={setRecurring} onNext={()=>setScreen("review")} onBack={()=>setScreen("summary")}/>;
+  if (screen === "review") return <ReviewScreen company={company} customer={customer} lineItems={lineItems} subtotal={subtotal} discountDetails={discountDetails} total={total} quoteNumber={quoteNumber} quoteType={quoteType} recurring={recurring} svcNotes={svcNotes} onNext={()=>setScreen("send")} onBack={()=>setScreen("recurring")}/>;
+  if (screen === "send") return <SendScreen customer={customer} total={total} quoteNumber={quoteNumber} onSend={wrappedHandleSend} onBack={()=>setScreen("review")}/>;
+  if (screen === "schedule") return <ScheduleScreen customer={customer} quoteNumber={quoteNumber} scheduledJobs={allQuotes.filter(q => q.scheduledDate)} onSchedule={handleSchedule} onSkip={()=>setScreen("done")} onBack={()=>setScreen("done")}/>;
+  if (screen === "done") return (
+    <div className="flex flex-col h-full bg-slate-50 items-center justify-center px-4"><div className="max-w-md w-full text-center">
+      <div className="w-20 h-20 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-6"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#059669" strokeWidth="3" strokeLinecap="round"><path d="M20 6L9 17l-5-5"/></svg></div>
+      <h2 className="text-2xl font-bold text-slate-800 mb-2">All Done!</h2>
+      <p className="text-slate-500 mb-8">Quote {quoteNumber} has been sent{allQuotes[0]?.scheduledDate ? " and scheduled" : ""}.</p>
+      <div className="space-y-3">
+        <Btn onClick={()=>{reset();clearDraft();setScreen(null);setTab("home");}} size="lg" className="w-full">Start New Quote</Btn>
+        <Btn onClick={()=>{setScreen(null);setTab("quotes");}} v="secondary" className="w-full">View All Quotes</Btn>
+        {recurring.isRecurring && <Btn onClick={()=>{setScreen(null);setTab("contracts");}} v="secondary" className="w-full">View Contracts</Btn>}
+        <Btn onClick={()=>setScreen(null)} v="ghost" className="w-full">Home</Btn>
+      </div>
+    </div></div>
+  );
+
+  // ---- ADMIN FLOW ----
+  if (screen === "adminPin") return <PinEntry storedPin={pin} onSuccess={()=>{setAdminAuthed(true);setScreen("adminDash");}} onBack={()=>{setTab("home");setScreen(null);}}/>;
+  if (screen === "adminDash") {
+    if (!adminAuthed) { setScreen("adminPin"); return null; }
+    if (adminScreen === "res-pricing") return <PricingEditor title="Residential Pricing" pricing={pricing.residential} meta={SERVICE_META} onUpdate={(id,pr)=>setPricing(p=>({...p,residential:{...p.residential,[id]:pr}}))} onBack={()=>setAdminScreen(null)}/>;
+    if (adminScreen === "com-pricing") return <PricingEditor title="Commercial Pricing" pricing={pricing.commercial} meta={SERVICE_META} onUpdate={(id,pr)=>setPricing(p=>({...p,commercial:{...p.commercial,[id]:pr}}))} onBack={()=>setAdminScreen(null)}/>;
+    if (adminScreen === "res-discounts") return <DiscountEditor title="Residential Discounts" discounts={discounts.residential} onUpdate={(id,d)=>setDiscounts(p=>({...p,residential:{...p.residential,[id]:d}}))} onBack={()=>setAdminScreen(null)}/>;
+    if (adminScreen === "com-discounts") return <DiscountEditor title="Commercial Discounts" discounts={discounts.commercial} onUpdate={(id,d)=>setDiscounts(p=>({...p,commercial:{...p.commercial,[id]:d}}))} onBack={()=>setAdminScreen(null)}/>;
+    if (adminScreen === "company") return <CompanyEditor company={company} onUpdate={setCompany} onBack={()=>setAdminScreen(null)}/>;
+    if (adminScreen === "pin") return <ChangePin currentPin={pin} onUpdate={setPin} onBack={()=>setAdminScreen(null)}/>;
+    if (adminScreen === "password") return <ChangePassword currentPassword={appPassword} onUpdate={pw=>{setAppPassword(pw);}} onBack={()=>setAdminScreen(null)}/>;
+    return <AdminDash onNav={setAdminScreen} onBack={()=>{setTab("home");setScreen(null);setAdminAuthed(false);setAdminScreen(null);}} onLogout={()=>{setLoggedIn(false);setTab("home");setScreen(null);setAdminAuthed(false);setAdminScreen(null);}} stats={adminStats}/>;
+  }
+
+  // ---- TAB VIEW ----
+  return (
+    <div className="flex flex-col h-full bg-slate-50">
+      {tab === "home" && <HomeTab onNewQuote={safeStartQuote} hasDraft={hasDraft} onResumeDraft={() => { if (loadDraft()) setScreen("services"); }} quotes={allQuotes} contracts={allContracts} />}
+      {tab === "customers" && <CustomersTab customers={allCustomers} onView={c => { setViewingCustomer(c); setScreen("customerDetail"); }} />}
+      {tab === "quotes" && <QuotesTab quotes={allQuotes} onView={q => { setViewingQuote(q); setScreen("quoteDetail"); }} />}
+      {tab === "contracts" && <ContractsTab contracts={allContracts} onView={c => { setViewingContract(c); setScreen("contractDetail"); }} />}
+      {confirmNewQuote && <ConfirmDialog title="Start New Quote?" message="You have an in-progress quote. Starting a new one will discard your current work." confirmLabel="Start New" confirmColor="bg-sky-600" onConfirm={() => { const t = confirmNewQuote; setConfirmNewQuote(null); clearDraft(); startQuote(t); }} onCancel={() => setConfirmNewQuote(null)} />}
+      {tab === "admin" && adminAuthed && <AdminDash onNav={k=>{setAdminScreen(k);setScreen("adminDash");}} onBack={()=>{setAdminAuthed(false);setTab("home");}} onLogout={()=>{setLoggedIn(false);setTab("home");setScreen(null);setAdminAuthed(false);setAdminScreen(null);}} stats={adminStats}/>}
+      <TabBar tab={tab} setTab={t => { if (t === "admin" && !adminAuthed) { setTab("admin"); setScreen("adminPin"); } else { setTab(t); setScreen(null); }}} />
+    </div>
+  );
+}
+
+// Mount the App
+const root = ReactDOM.createRoot(document.getElementById("root"));
+root.render(<App />);
+  </script>
+</body>
+</html>
